@@ -1,0 +1,16 @@
+{
+  "name": "shinkai-extjs",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mangayomi / LNReader extension engine used by the Rust build (needs Node.js 18+)",
+  "dependencies": {
+    "@xmldom/xmldom": "^0.8.15",
+    "cheerio": "^1.0.0",
+    "css-select": "^5.2.2",
+    "dayjs": "^1.11.23",
+    "domhandler": "^5.0.3",
+    "domutils": "^3.2.2",
+    "htmlparser2": "^9.1.0",
+    "xpath": "^0.0.34"
+  }
+}

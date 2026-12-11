@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Shinkai
+Comment=Anime, manga and novels
+Exec=shinkai open
+Icon=shinkai
+Terminal=false
+Categories=AudioVideo;Video;Network;
+StartupWMClass=shinkai

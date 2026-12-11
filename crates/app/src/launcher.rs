@@ -1,0 +1,118 @@
+//! `shinkai open`: makes sure the server is running, then shows it in an app window of the installed Chromium-based browser (`--app=`): no tabs, no address
+//! bar, its own profile and app id, and a native Wayland client when a Wayland session is running. Shinkai does not bundle or embed any engine.
+//! The "browser" window type opens a normal tab in the default browser instead.
+//! The server can be this machine's or one of the remote servers saved in server.json.
+use crate::{config, install};
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+pub fn arg(args: &[String], name: &str) -> Option<String> { args.iter().position(|x| x == name).and_then(|i| args.get(i + 1).cloned()) }
+
+pub fn exe() -> PathBuf { std::env::current_exe().unwrap_or_else(|_| "shinkai".into()) }
+
+/// Replaces this process with a fresh copy of itself (used by "Restart server"). The listening socket is closed on exec.
+pub fn reexec(args: &[String]) -> ! {
+    let e = Command::new(exe()).args(args).exec();
+    eprintln!("shinkai: restart failed: {e}");
+    std::process::exit(1)
+}
+
+pub fn spawn_open(name: &str) {
+    let _ = Command::new(exe()).args(["open", "--server", name]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0).spawn();
+}
+
+pub fn healthy(port: u16) -> bool {
+    let addr: SocketAddr = ([127, 0, 0, 1], port).into();
+    let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_millis(400)) else { return false };
+    let _ = s.set_read_timeout(Some(Duration::from_millis(800)));
+    if s.write_all(format!("GET /__health HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\n\r\n").as_bytes()).is_err() { return false; }
+    let mut out = String::new();
+    let _ = s.read_to_string(&mut out);
+    out.starts_with("HTTP/1.") && out.contains(" 200 ") && out.trim_end().ends_with("ok")
+}
+
+fn state_dir() -> PathBuf {
+    std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state"))).unwrap_or_else(|| "/tmp".into()).join("shinkai")
+}
+
+fn ensure_local(dir: &Path, port: u16) -> Result<(), String> {
+    if healthy(port) { return Ok(()); }
+    let st = install::state();
+    if st.service {
+        let _ = Command::new("systemctl").args(["--user", "start", "shinkai.service"]).status();
+    } else {
+        let _ = std::fs::create_dir_all(dir);
+        let log = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("server.log")).map_err(|e| e.to_string())?;
+        let err = log.try_clone().map_err(|e| e.to_string())?;
+        Command::new(exe()).arg("serve").arg("--data").arg(dir).stdin(Stdio::null()).stdout(log).stderr(err).process_group(0).spawn().map_err(|e| format!("cannot start the server: {e}"))?;
+    }
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_secs(20) {
+        if healthy(port) { return Ok(()); }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    Err(if st.service { "the server did not come up. Check: journalctl --user -u shinkai.service -e".into() } else { format!("the server did not come up. See {}", dir.join("server.log").display()) })
+}
+
+fn safe(s: &str) -> String { s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect() }
+
+/// Wayland/X11 app id (and window class) of a launcher: the same string goes into the .desktop file's StartupWMClass, so the dock and task switcher group the window under it.
+pub fn app_id(key: &str) -> String { if key == "local" { "shinkai".into() } else { format!("shinkai-{key}") } }
+
+fn wayland() -> bool { std::env::var_os("WAYLAND_DISPLAY").is_some() }
+
+fn run_tab(url: &str) -> ! {
+    let e = Command::new("xdg-open").arg(url).exec();
+    eprintln!("shinkai: {e}\nOpen {url} yourself."); std::process::exit(1)
+}
+
+fn run_app_window(cfg: &config::ServerConfig, url: &str, key: &str) -> ! {
+    let found = install::browsers();
+    let browser = if cfg.browser != "auto" && !cfg.browser.is_empty() {
+        if install::which(&cfg.browser).is_some() { Some(cfg.browser.clone()) } else { eprintln!("shinkai: browser \"{}\" not found, picking another", cfg.browser); found.first().cloned() }
+    } else { found.first().cloned() };
+    let Some(browser) = browser else {
+        eprintln!("shinkai: no Chromium-based browser found on PATH (brave, brave-origin, chromium, google-chrome, vivaldi, edge ...). If yours has another command name, set it: shinkai config set browser <command>. Opening your default browser instead.");
+        run_tab(url)
+    };
+    let profile = state_dir().join("browser").join(key);
+    let _ = std::fs::create_dir_all(&profile);
+    // A private profile makes this its own browser process: without it --app= is handed to a running browser and this process exits at once.
+    // On a Wayland session the window is a real Wayland client (not XWayland) whose app_id is --class, which is what shinkai.desktop's StartupWMClass matches.
+    let ozone = if wayland() { "--ozone-platform=wayland" } else { "--ozone-platform-hint=auto" };
+    let e = Command::new(&browser)
+        .arg(format!("--app={url}")).arg(format!("--user-data-dir={}", profile.display())).arg(format!("--class={}", app_id(key))).arg(format!("--name={}", app_id(key)))
+        .args(["--no-first-run", "--no-default-browser-check", "--disable-session-crashed-bubble", "--hide-crash-restore-bubble", "--password-store=basic", ozone])
+        .args(cfg.browser_flags.split_whitespace()).exec();
+    eprintln!("shinkai: cannot start {browser}: {e}");
+    std::process::exit(1)
+}
+
+/// `shinkai open [--server NAME|URL] [--native | --browser | --window native|browser]`
+pub fn open(dir: &Path, args: &[String]) -> ! {
+    let cfg = config::load(dir);
+    let want = arg(args, "--server").unwrap_or_else(|| cfg.profile.clone());
+    let (url, key) = if want == "local" {
+        if let Err(e) = ensure_local(dir, cfg.port) { eprintln!("shinkai: {e}"); std::process::exit(1) }
+        (format!("http://127.0.0.1:{}/", cfg.port), "local".to_string())
+    } else if let Some(r) = cfg.remote(&want) {
+        (r.url.clone(), safe(&r.name))
+    } else if want.starts_with("http://") || want.starts_with("https://") {
+        (want.clone(), safe(want.split("://").nth(1).unwrap_or("remote")))
+    } else {
+        eprintln!("shinkai: no remote server named \"{want}\". Saved servers: {}", if cfg.remotes.is_empty() { "none".into() } else { cfg.remotes.iter().map(|r| r.name.clone()).collect::<Vec<_>>().join(", ") });
+        std::process::exit(2)
+    };
+
+    let mode = if args.iter().any(|a| a == "--native") { "native".to_string() } else if args.iter().any(|a| a == "--browser") { "browser".to_string() }
+        else { arg(args, "--window").unwrap_or_else(|| cfg.window_mode.clone()) };
+    if !matches!(mode.as_str(), "auto" | "native" | "browser") { eprintln!("shinkai: window type must be native or browser"); std::process::exit(2) }
+
+    if mode == "browser" { run_tab(&url) }
+    run_app_window(&cfg, &url, &key)
+}
