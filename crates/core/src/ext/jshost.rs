@@ -74,7 +74,7 @@ impl JsHost {
     }
 
     fn start(&self, key: &str, meta: &Value) -> Res<Arc<Worker>> {
-        let dir = self.dir.clone().filter(|d| d.join("node-host.js").exists()).ok_or_else(|| ApiError::coded("NO_NODE", "The extjs folder is missing next to the app (set SHINKAI_EXTJS)."))?;
+        let dir = self.dir.clone().filter(|d| d.join("node-host.js").exists()).ok_or_else(|| ApiError::coded("NO_NODE", "The extjs folder is missing next to the app (set SHINYOMI_EXTJS)."))?;
         if !dir.join("node_modules").exists() { return Err(ApiError::coded("NO_NODE", format!("Run `npm install` inside {} once to enable Mangayomi and LNReader sources.", dir.display()))); }
         let node = self.node()?;
         let mut cmd = Command::new(node);

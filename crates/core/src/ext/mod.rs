@@ -102,7 +102,7 @@ impl Ext {
     fn save_meta(&self) { let _ = std::fs::write(&self.meta_file, Value::Object(lock(&self.meta).clone()).to_string()); }
     fn settings(&self) -> Value { self.store.settings() }
     fn proxy_url(&self, u: &str, h: Option<&Value>) -> String { (self.proxy)(u, h) }
-    fn agent(&self, secs: u64) -> ureq::Agent { ureq::AgentBuilder::new().timeout(Duration::from_secs(secs)).user_agent("Shinkai").build() }
+    fn agent(&self, secs: u64) -> ureq::Agent { ureq::AgentBuilder::new().timeout(Duration::from_secs(secs)).user_agent("ShinYomi").build() }
 
     // ---- the Java bridge ------------------------------------------------------------------------------------------------
     /// R8 strips empty constructors from extension classes; converted JARs then crash with NoClassDefFoundError.

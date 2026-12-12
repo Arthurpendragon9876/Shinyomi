@@ -10,7 +10,7 @@ export async function library({ query }) {
   const scanBtn = h('button', { class: 'btn', onclick: (e) => rescan(e.currentTarget) }, icon('sync', 18), 'Rescan')
   const head = h('h1', { class: 'page-title' }, 'Local library', segmented([['anime', `Anime (${lib.anime.length})`], ['manga', `Manga (${lib.manga.length})`], ['novel', `Novels (${lib.novel.length})`]], tab, (t) => setMode(t)), scanBtn,
     h('button', { class: 'btn', onclick: () => go('/settings/library') }, icon('folder', 18), 'Folders'))
-  if (none) return h('div', { class: 'page' }, head, h('div', { class: 'empty' }, h('h3', null, 'No library folders yet'), h('p', null, 'Point Shinkai at the folders that hold your anime, manga (.cbz or image folders) and novels (.epub).'), h('button', { class: 'btn primary', onclick: () => go('/settings/library') }, 'Add folders')))
+  if (none) return h('div', { class: 'page' }, head, h('div', { class: 'empty' }, h('h3', null, 'No library folders yet'), h('p', null, 'Point ShinYomi at the folders that hold your anime, manga (.cbz or image folders) and novels (.epub).'), h('button', { class: 'btn primary', onclick: () => go('/settings/library') }, 'Add folders')))
   const items = lib[tab]
   if (!items.length) return h('div', { class: 'page' }, head, h('div', { class: 'empty' }, h('h3', null, 'Nothing found'), h('p', null, `No ${tab} files were found in your ${tab} folders.`)))
 

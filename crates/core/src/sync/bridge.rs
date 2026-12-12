@@ -1,4 +1,4 @@
-//! The Android bridge: lets Shinkai read and write the same cloud replicas as Yugen (Android, replica schema 3).
+//! The Android bridge: lets ShinYomi read and write the same cloud replicas as Yugen (Android, replica schema 3).
 //!
 //! Identity is the whole problem. Android keys a title by source + url (`id = "<SOURCE>|manga|<url>".hashCode() & Long.MAX_VALUE`),
 //! the desktop by AniList id. They meet in two places: a desktop title with a link to an extension source (`src:ext:<source>:<anilist>`

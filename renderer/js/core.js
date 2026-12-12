@@ -1,5 +1,7 @@
 // Core runtime shared by every view. No framework: plain DOM + a tiny hyperscript helper.
 
+import { ICON_SETS, chosenIconSet } from './plugin-data.js'
+
 // ---- DOM helper ------------------------------------------------------------------------------------------------
 export function h(tag, props, ...kids) {
   const el = document.createElement(tag)
@@ -75,7 +77,17 @@ const P = {
   fsExit: 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5', speed: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 12l4-3.5M7.5 12h.01M12 7.5h.01M16.5 12h.01', pip: 'M3 5h18v14H3zM12 12h7v5h-7z', playFill: 'M7.5 4.8v14.4a.8.8 0 0 0 1.2.7l11.6-7.2a.8.8 0 0 0 0-1.4L8.7 4.1a.8.8 0 0 0-1.2.7z',
   skipB: 'M7 5v14M19 5l-9 7 9 7z', skipF: 'M17 5v14M5 5l9 7-9 7z', rtl: 'M20 6H10a4 4 0 0 0 0 8h2M16 3l-3 3 3 3M12 10v9M16 10v9', wifi: 'M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01',
 }
-export const icon = (name, size = 20) => h('span', { class: 'ico', html: `<svg width="${size}" height="${size}" viewBox="0 0 24 24"><path d="${P[name] || ''}"/></svg>` })
+// The active theme pack (see crates/core/src/themes.rs): the server writes its name, icon and layout onto <html> before the first paint.
+const DS = document.documentElement.dataset
+export const pack = { id: DS.pack || 'shinkai', name: DS.appName || 'Shinkai', icon: DS.icon || 'assets/icon.png', nav: DS.nav || 'rail', poster: DS.poster || 'overlay' }
+let iconMap = {}
+try { iconMap = JSON.parse(DS.iconMap || '{}') } catch {}
+// An icon set chosen in Settings > Plugins > Icons wins over the theme's own icons; icons the set lacks keep the theme's (or the standard) ones.
+const iconSet = ICON_SETS.find((x) => x.id === chosenIconSet())
+if (iconSet) iconMap = { ...iconMap, ...Object.fromEntries(iconSet.names.map((n) => [n, `plugins/icons/${iconSet.id}/${n}.svg`])) }
+// A pack can replace icons with its own SVG files; they are drawn as a mask so they still take the text colour.
+const maskIcon = (u, size) => h('span', { class: 'ico', style: { display: 'inline-block', width: size + 'px', height: size + 'px', background: 'currentColor', webkitMask: `url("${u}") center / contain no-repeat`, mask: `url("${u}") center / contain no-repeat` } })
+export const icon = (name, size = 20) => iconMap[name] && P[name] ? maskIcon(iconMap[name], size) : h('span', { class: 'ico', html: `<svg width="${size}" height="${size}" viewBox="0 0 24 24"><path d="${P[name] || ''}"/></svg>` })
 
 // ---- app state ---------------------------------------------------------------------------------------------------
 export const S = { settings: null, user: null, mode: 'anime', offline: false, library: null }

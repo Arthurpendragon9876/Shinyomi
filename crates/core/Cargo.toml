@@ -1,9 +1,9 @@
 [package]
-name = "shinkai-core"
+name = "shinyomi-core"
 version = "0.4.15"
 edition = "2021"
 license = "GPL-3.0-only"
-description = "Shinkai backend (Rust port of the Electron main process)"
+description = "ShinYomi backend (Rust port of the Electron main process)"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

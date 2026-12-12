@@ -1,0 +1,2 @@
+:root { --r-s: 10px; --r-m: 20px; --r-l: 28px; --font: "Nunito", "Google Sans Flex", system-ui, sans-serif; }
+.poster .cover { border-radius: var(--r-m); }

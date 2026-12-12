@@ -1,5 +1,5 @@
 {
-  "name": "shinkai-extjs",
+  "name": "shinyomi-extjs",
   "version": "1.0.0",
   "private": true,
   "description": "Mangayomi / LNReader extension engine used by the Rust build (needs Node.js 18+)",

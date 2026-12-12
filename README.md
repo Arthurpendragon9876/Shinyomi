@@ -19,7 +19,7 @@
   <img alt="macOS" src="https://img.shields.io/badge/macOS-planned-000000?style=for-the-badge&logo=apple&logoColor=white">
 </p>
 
-> **Status: beta, Linux only for now.** The server, extensions, cloud sync and the Shinkai look work today. The Yomi theme, Windows and macOS support, the installer and the community extensions tab are planned and listed under [Roadmap](#roadmap).
+> **Status: beta, Linux only for now.** The server, extensions, cloud sync and theme packs (with the built-in Shinkai and Yomi looks) work today. Windows and macOS support, the installer and the community browser are planned and listed under [Roadmap](#roadmap).
 
 ## What is ShinYomi?
 
@@ -27,8 +27,8 @@ ShinYomi is the desktop side of [DeepSync](https://github.com/Arthurpendragon987
 
 It does not include any content. Sources come from extensions and repositories that you add yourself.
 
-- **One app, two themes.** Pick the Shinkai look or the Yomi look (name, splash screen and styling). Both sit on the same 13 colour palettes, light and dark.
-- **A server, not a bundled browser.** `shinkai serve` runs the backend; the UI is shown in the Chromium-based browser you already have (app-window mode), or in any browser on your network.
+- **One app, two looks, and your own.** Shinkai and Yomi ship as built-in [theme packs](docs/THEME-PACKS.md) (name, splash screen, styling, fonts, icons). Both sit on the same 13 colour palettes, light and dark. You can install community packs from a `.zip`.
+- **A server, not a bundled browser.** `shinyomi serve` runs the backend; the UI is shown in the Chromium-based browser you already have (app-window mode), or in any browser on your network.
 - **Use it from other devices.** LAN mode with a password, or point the app at someone else's server.
 - **Extensions.** Aniyomi and Mihon extensions (through the Java bridge), Mangayomi JS sources and LNReader plugins (Node.js).
 - **Tracking and sync.** AniList, MyAnimeList and MangaBaka, plus cloud sync through GitHub, Dropbox, OneDrive or WebDAV, shared with the Yugen Android app.
@@ -47,14 +47,16 @@ cd Shinyomi
 
 Everything about the server (LAN access, passwords, using a remote server, the installer and what is ported) is in [docs/SERVER.md](docs/SERVER.md).
 
-> The binary is still called `shinkai` and keeps the `~/.local/share/shinkai` data folder while the rename to ShinYomi is in progress.
-
 ## Roadmap
 
-1. **Theme packs.** A theme is a skin pack (shell CSS, splash, name and logo, fonts, icons) on top of the shared palettes. Shinkai and Yomi become the two built-in packs, and port Yomi's skin and splash into this renderer. This works on Linux first.
-2. **Windows and macOS.** The launcher, autostart, shortcuts, system volume and Java download are Linux-only today (`exec`, `xdg-open`, systemd, `.desktop` files, `wpctl`/`pactl`). Each needs a native equivalent.
-3. **Setup wizard and installers.** One small binary that asks Host or Client, native window or browser shortcut, and Shinkai or Yomi theme. GitHub Actions builds an installer per OS (`.exe`, AppImage/deb/pacman, `.dmg`). Unsigned builds will trigger SmartScreen and Gatekeeper warnings.
-4. **Community extensions tab.** Install your own or shared theme packs, icons and fonts, and browse a registry hosted on GitHub. See the [pack format draft](docs/THEME-PACKS.md).
+Done:
+- **Theme packs.** A pack is a skin (shell CSS, splash, name and logo, fonts, icons) on top of the shared palettes. Shinkai and Yomi are the two built-in packs, and community packs install from a `.zip` in Settings > Plugins > UI. Packs are checked on install: no scripts, no external URLs. There is an [example pack](examples/sakura-pack).
+- **Rename.** The crates, binary, service, desktop entry and data folder are now `shinyomi`.
+
+Next:
+1. **Windows and macOS.** The launcher, autostart, shortcuts, system volume and Java download are Linux-only today (`exec`, `xdg-open`, systemd, `.desktop` files, `wpctl`/`pactl`). Each needs a native equivalent.
+2. **Setup wizard and installers.** One small binary that asks Host or Client, native window or browser shortcut, and Shinkai or Yomi theme. GitHub Actions builds an installer per OS (`.exe`, AppImage/deb/pacman, `.dmg`). Unsigned builds will trigger SmartScreen and Gatekeeper warnings.
+3. **Community browser.** Browse and install packs shared in a GitHub registry (`index.json`, submissions by pull request, validated by an Action). The Settings entry exists but shows "Soon".
 
 What will not carry over from Yomi: Mica, native caption buttons, the jump list, tray and taskbar progress come from Electron's main process. A browser app window has none of them. Getting them back would need a native webview window instead.
 
@@ -64,12 +66,13 @@ What will not carry over from Yomi: Mica, native caption buttons, the jump list,
 Shinyomi/
 ├── crates/
 │   ├── core/          # backend library (store, AniList, library scanner, extensions, sync) + tests
-│   └── app/           # server, launcher and installer (the `shinkai` binary)
-├── renderer/          # the web UI (HTML, CSS, JS, fonts)
+│   └── app/           # server, launcher and installer (the `shinyomi` binary)
+├── renderer/          # the web UI (HTML, CSS, JS); built-in packs in renderer/themes/
+├── examples/          # a sample community theme pack
 ├── extjs/             # Node.js engine for Mangayomi and LNReader sources
 ├── packaging/         # desktop entry
 ├── build/             # app icon
-├── docs/              # server reference, theme pack draft
+├── docs/              # server reference, theme pack format
 └── .github/workflows/ # CI (tests) and Linux build
 ```
 

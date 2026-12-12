@@ -1,0 +1,12 @@
+{
+  "id": "sakura",
+  "name": "Sakura",
+  "version": "0.1.0",
+  "author": "ShinYomi",
+  "license": "GPL-3.0-only",
+  "description": "Example community pack: big rounded corners, titles under the covers and a simple startup screen.",
+  "appName": "Sakura",
+  "skin": "skin.css",
+  "splash": { "css": "splash.css", "text": "SAKURA", "minMs": 1800 },
+  "layout": { "nav": "rail", "poster": "below" }
+}

@@ -1,5 +1,5 @@
-//! Installs Shinkai as a desktop app: copies the program, UI and extension host under ~/.local, writes a systemd user service for the server
-//! and a .desktop entry whose Exec is `shinkai open`. Everything stays inside the user's home; no root needed.
+//! Installs ShinYomi as a desktop app: copies the program, UI and extension host under ~/.local, writes a systemd user service for the server
+//! and a .desktop entry whose Exec is `shinyomi open`. Everything stays inside the user's home; no root needed.
 use crate::config;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -13,12 +13,26 @@ pub struct State { pub systemd: bool, pub service: bool, pub enabled: bool, pub 
 
 fn home() -> PathBuf { std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| "/tmp".into()) }
 fn xdg(var: &str, rel: &str) -> PathBuf { std::env::var_os(var).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home().join(rel)) }
-fn bin_path() -> PathBuf { home().join(".local/bin/shinkai") }
-fn share_dir() -> PathBuf { xdg("XDG_DATA_HOME", ".local/share").join("shinkai") }
+fn bin_path() -> PathBuf { home().join(".local/bin/shinyomi") }
+fn share_dir() -> PathBuf { xdg("XDG_DATA_HOME", ".local/share").join("shinyomi") }
 fn apps_dir() -> PathBuf { xdg("XDG_DATA_HOME", ".local/share").join("applications") }
-fn unit_path() -> PathBuf { xdg("XDG_CONFIG_HOME", ".config").join("systemd/user/shinkai.service") }
-fn autostart_path() -> PathBuf { xdg("XDG_CONFIG_HOME", ".config").join("autostart/shinkai.desktop") }
-fn icon_path() -> PathBuf { xdg("XDG_DATA_HOME", ".local/share").join("icons/hicolor/256x256/apps/shinkai.png") }
+fn unit_path() -> PathBuf { xdg("XDG_CONFIG_HOME", ".config").join("systemd/user/shinyomi.service") }
+fn autostart_path() -> PathBuf { xdg("XDG_CONFIG_HOME", ".config").join("autostart/shinyomi.desktop") }
+fn icon_path() -> PathBuf { xdg("XDG_DATA_HOME", ".local/share").join("icons/hicolor/256x256/apps/shinyomi.png") }
+
+/// An older build called itself "shinkai": its service, launcher, program and UI copy would keep opening the old app, so install removes them.
+/// The data folder is left alone (the new build keeps using it).
+fn remove_legacy(log: &mut Vec<String>) {
+    let quiet = |args: &[&str]| { let _ = Command::new("systemctl").args(args).stderr(Stdio::null()).stdout(Stdio::null()).status(); };
+    quiet(&["--user", "disable", "--now", "shinkai.service"]);
+    let paths = [xdg("XDG_CONFIG_HOME", ".config").join("systemd/user/shinkai.service"), xdg("XDG_CONFIG_HOME", ".config").join("autostart/shinkai.desktop"),
+        apps_dir().join("shinkai.desktop"), xdg("XDG_DATA_HOME", ".local/share").join("icons/hicolor/256x256/apps/shinkai.png"), home().join(".local/bin/shinkai")];
+    let mut any = false;
+    for p in paths { if std::fs::remove_file(&p).is_ok() { any = true; log.push(format!("Removed the old Shinkai file {}", p.display())); } }
+    let old_share = xdg("XDG_DATA_HOME", ".local/share").join("shinkai");
+    if old_share.is_dir() && std::fs::remove_dir_all(&old_share).is_ok() { any = true; log.push(format!("Removed the old UI copy {}", old_share.display())); }
+    if any { quiet(&["--user", "daemon-reload"]); }
+}
 
 pub fn which(cmd: &str) -> Option<PathBuf> {
     if cmd.contains('/') { return Path::new(cmd).is_file().then(|| cmd.into()); }
@@ -44,11 +58,11 @@ fn ctl(args: &[&str]) -> Option<String> {
 pub fn state() -> State {
     let systemd = ctl(&["show-environment"]).is_some();
     let service = unit_path().exists();
-    State { systemd, service, enabled: service && ctl(&["is-enabled", "shinkai.service"]).as_deref() == Some("enabled"), active: service && ctl(&["is-active", "shinkai.service"]).as_deref() == Some("active"),
-        desktop: apps_dir().join("shinkai.desktop").exists(), binary: bin_path().exists() }
+    State { systemd, service, enabled: service && ctl(&["is-enabled", "shinyomi.service"]).as_deref() == Some("enabled"), active: service && ctl(&["is-active", "shinyomi.service"]).as_deref() == Some("active"),
+        desktop: apps_dir().join("shinyomi.desktop").exists(), binary: bin_path().exists() }
 }
 
-pub fn restart_service() -> bool { state().active && ctl(&["restart", "shinkai.service"]).is_some() }
+pub fn restart_service() -> bool { state().active && ctl(&["restart", "shinyomi.service"]).is_some() }
 
 fn same_file(a: &Path, b: &Path) -> bool { matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y) }
 
@@ -86,6 +100,7 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 
 pub fn install(data_dir: &Path, o: &InstallOpts) -> Result<Vec<String>, String> {
     let mut log = vec![];
+    remove_legacy(&mut log);
     let (bin, share) = (bin_path(), share_dir());
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     if !same_file(&me, &bin) {
@@ -96,7 +111,7 @@ pub fn install(data_dir: &Path, o: &InstallOpts) -> Result<Vec<String>, String> 
     }
     log.push(format!("Program: {}", bin.display()));
 
-    // Window type: the choice is kept in server.json, so `shinkai open` and the launcher agree and Settings can change it later.
+    // Window type: the choice is kept in server.json, so `shinyomi open` and the launcher agree and Settings can change it later.
     let mut cfg = config::load(data_dir);
     if let Some(m) = &o.window_mode {
         if !matches!(m.as_str(), "auto" | "native" | "browser") { return Err("window type must be native or browser".into()); }
@@ -109,11 +124,11 @@ pub fn install(data_dir: &Path, o: &InstallOpts) -> Result<Vec<String>, String> 
 
     let icon_src = crate::server::renderer_dir().map(|r| r.join("assets/icon.png")).filter(|p| p.exists());
     if let Some(i) = &icon_src { let _ = std::fs::create_dir_all(icon_path().parent().unwrap()); let _ = std::fs::copy(i, icon_path()); }
-    let icon = if icon_path().exists() { icon_path().to_string_lossy().into_owned() } else { "shinkai".into() };
+    let icon = if icon_path().exists() { icon_path().to_string_lossy().into_owned() } else { "shinyomi".into() };
 
     let (name, exec, file, wm_class) = match &o.client {
-        Some((n, _)) => (format!("Shinkai ({n})"), format!("{} open --server {}", exec_quote(&bin), exec_quote(Path::new(n))), format!("shinkai-{}.desktop", safe(n)), crate::launcher::app_id(&safe(n))),
-        None => ("Shinkai".to_string(), format!("{} open", exec_quote(&bin)), "shinkai.desktop".to_string(), crate::launcher::app_id("local")),
+        Some((n, _)) => (format!("ShinYomi ({n})"), format!("{} open --server {}", exec_quote(&bin), exec_quote(Path::new(n))), format!("shinyomi-{}.desktop", safe(n)), crate::launcher::app_id(&safe(n))),
+        None => ("ShinYomi".to_string(), format!("{} open", exec_quote(&bin)), "shinyomi.desktop".to_string(), crate::launcher::app_id("local")),
     };
 
     if o.client.is_none() {
@@ -133,20 +148,20 @@ pub fn install(data_dir: &Path, o: &InstallOpts) -> Result<Vec<String>, String> 
         let st = state();
         if st.systemd {
             let mut exec_start = exec_quote(&bin).replace('%', "%%") + " serve";
-            if data_dir != shinkai_core::store::default_data_dir() { exec_start += &format!(" --data {}", exec_quote(data_dir).replace('%', "%%")); }
-            let unit = format!("[Unit]\nDescription=Shinkai server\nAfter=network-online.target\n\n[Service]\nType=simple\nExecStart={exec_start}\nEnvironment=SHINKAI_RENDERER={r}\nEnvironment=SHINKAI_EXTJS={x}\nEnvironment=MALLOC_ARENA_MAX=2\nEnvironment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin\nRestart=always\nRestartSec=2\n\n[Install]\nWantedBy=default.target\n",
+            if data_dir != shinyomi_core::store::default_data_dir() { exec_start += &format!(" --data {}", exec_quote(data_dir).replace('%', "%%")); }
+            let unit = format!("[Unit]\nDescription=ShinYomi server\nAfter=network-online.target\n\n[Service]\nType=simple\nExecStart={exec_start}\nEnvironment=SHINYOMI_RENDERER={r}\nEnvironment=SHINYOMI_EXTJS={x}\nEnvironment=MALLOC_ARENA_MAX=2\nEnvironment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin\nRestart=always\nRestartSec=2\n\n[Install]\nWantedBy=default.target\n",
                 r = share.join("renderer").display(), x = share.join("extjs").display());
             write(&unit_path(), &unit)?;
             // Folder dialogs (zenity/kdialog) need to know which screen to use.
             let _ = Command::new("systemctl").args(["--user", "import-environment", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"]).stderr(Stdio::null()).status();
             let _ = Command::new("systemctl").args(["--user", "daemon-reload"]).status();
             if o.autostart {
-                if crate::launcher::healthy(cfg.port) && !st.active { log.push(format!("Note: something is already listening on port {} (probably a copy started by hand). Stop it, then run: systemctl --user restart shinkai.service", cfg.port)); }
-                let ok = Command::new("systemctl").args(["--user", "enable", "--now", "shinkai.service"]).status().map(|s| s.success()).unwrap_or(false);
-                log.push(if ok { "Service: enabled, starts when you log in".into() } else { "Service: could not enable (see: systemctl --user status shinkai.service)".into() });
+                if crate::launcher::healthy(cfg.port) && !st.active { log.push(format!("Note: something is already listening on port {} (probably a copy started by hand). Stop it, then run: systemctl --user restart shinyomi.service", cfg.port)); }
+                let ok = Command::new("systemctl").args(["--user", "enable", "--now", "shinyomi.service"]).status().map(|s| s.success()).unwrap_or(false);
+                log.push(if ok { "Service: enabled, starts when you log in".into() } else { "Service: could not enable (see: systemctl --user status shinyomi.service)".into() });
             } else {
-                let _ = Command::new("systemctl").args(["--user", "disable", "shinkai.service"]).stderr(Stdio::null()).status();
-                log.push("Service: installed, starts when you open Shinkai (auto-start on login is off)".into());
+                let _ = Command::new("systemctl").args(["--user", "disable", "shinyomi.service"]).stderr(Stdio::null()).status();
+                log.push("Service: installed, starts when you open ShinYomi (auto-start on login is off)".into());
             }
             if o.linger {
                 let user = std::env::var("USER").unwrap_or_default();
@@ -154,8 +169,8 @@ pub fn install(data_dir: &Path, o: &InstallOpts) -> Result<Vec<String>, String> 
                 log.push(if ok { "Linger: the server also runs while you are logged out".into() } else { "Linger: could not enable; run: sudo loginctl enable-linger $USER".into() });
             }
         } else {
-            log.push("systemd user services are not available: Shinkai starts its server when you open it".into());
-            if o.autostart { write(&autostart_path(), &format!("[Desktop Entry]\nType=Application\nName=Shinkai server\nExec={} serve\nTerminal=false\nX-GNOME-Autostart-enabled=true\n", exec_quote(&bin)))?; log.push("Auto-start: ~/.config/autostart/shinkai.desktop".into()); }
+            log.push("systemd user services are not available: ShinYomi starts its server when you open it".into());
+            if o.autostart { write(&autostart_path(), &format!("[Desktop Entry]\nType=Application\nName=ShinYomi server\nExec={} serve\nTerminal=false\nX-GNOME-Autostart-enabled=true\n", exec_quote(&bin)))?; log.push("Auto-start: ~/.config/autostart/shinyomi.desktop".into()); }
         }
     }
 
@@ -163,7 +178,7 @@ pub fn install(data_dir: &Path, o: &InstallOpts) -> Result<Vec<String>, String> 
     write(&apps_dir().join(&file), &desktop)?;
     let _ = Command::new("update-desktop-database").arg(apps_dir()).stderr(Stdio::null()).status();
     log.push(format!("Launcher: {}", apps_dir().join(&file).display()));
-    if !bin.parent().map(|p| std::env::var("PATH").unwrap_or_default().split(':').any(|d| Path::new(d) == p)).unwrap_or(false) { log.push("Tip: add ~/.local/bin to your PATH to use the `shinkai` command".into()); }
+    if !bin.parent().map(|p| std::env::var("PATH").unwrap_or_default().split(':').any(|d| Path::new(d) == p)).unwrap_or(false) { log.push("Tip: add ~/.local/bin to your PATH to use the `shinyomi` command".into()); }
     Ok(log)
 }
 
@@ -184,12 +199,12 @@ fn uninstall_with(deferred: bool) -> Result<(Vec<String>, bool), String> {
     let going = deferred && (st.active || from_install);
 
     // `disable` without --now: the running service keeps answering until the reply is out.
-    let _ = Command::new("systemctl").args(["--user", "disable", "shinkai.service"]).stderr(Stdio::null()).stdout(Stdio::null()).status();
-    if !going { let _ = Command::new("systemctl").args(["--user", "stop", "shinkai.service"]).stderr(Stdio::null()).status(); }
+    let _ = Command::new("systemctl").args(["--user", "disable", "shinyomi.service"]).stderr(Stdio::null()).stdout(Stdio::null()).status();
+    if !going { let _ = Command::new("systemctl").args(["--user", "stop", "shinyomi.service"]).stderr(Stdio::null()).status(); }
     for p in [unit_path(), autostart_path(), icon_path()] { if std::fs::remove_file(&p).is_ok() { log.push(format!("Removed {}", p.display())); } }
     let _ = Command::new("systemctl").args(["--user", "daemon-reload"]).stderr(Stdio::null()).status();
     if let Ok(rd) = std::fs::read_dir(apps_dir()) {
-        for e in rd.flatten() { let n = e.file_name().to_string_lossy().into_owned(); if n == "shinkai.desktop" || (n.starts_with("shinkai-") && n.ends_with(".desktop")) { if std::fs::remove_file(e.path()).is_ok() { log.push(format!("Removed {}", e.path().display())); } } }
+        for e in rd.flatten() { let n = e.file_name().to_string_lossy().into_owned(); if n == "shinyomi.desktop" || (n.starts_with("shinyomi-") && n.ends_with(".desktop")) { if std::fs::remove_file(e.path()).is_ok() { log.push(format!("Removed {}", e.path().display())); } } }
     }
     let _ = Command::new("update-desktop-database").arg(apps_dir()).stderr(Stdio::null()).status();
 
@@ -201,7 +216,7 @@ fn uninstall_with(deferred: bool) -> Result<(Vec<String>, bool), String> {
             std::thread::sleep(std::time::Duration::from_millis(1500));
             let _ = std::fs::remove_dir_all(&share);
             let _ = std::fs::remove_file(&bin);
-            if was_active { let _ = Command::new("systemctl").args(["--user", "stop", "shinkai.service"]).stderr(Stdio::null()).status(); }
+            if was_active { let _ = Command::new("systemctl").args(["--user", "stop", "shinyomi.service"]).stderr(Stdio::null()).status(); }
             std::process::exit(0); // not reached when systemd already stopped us
         });
     } else {

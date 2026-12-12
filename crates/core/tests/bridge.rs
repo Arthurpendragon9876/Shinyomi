@@ -1,10 +1,10 @@
 //! The Android bridge: ids, desktop -> Android replica, Android -> desktop merge, and a whole sync run with a gzipped Yugen replica in the cloud.
 use serde_json::{json, Value};
-use shinkai_core::store::Store;
-use shinkai_core::sync::backends::{Backend, RemoteFile, Session};
-use shinkai_core::sync::bridge::{android_id, java_hash, source_from_name, source_name, src_id};
-use shinkai_core::sync::engine::run_sync;
-use shinkai_core::util::Res;
+use shinyomi_core::store::Store;
+use shinyomi_core::sync::backends::{Backend, RemoteFile, Session};
+use shinyomi_core::sync::bridge::{android_id, java_hash, source_from_name, source_name, src_id};
+use shinyomi_core::sync::engine::run_sync;
+use shinyomi_core::util::Res;
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
@@ -79,7 +79,7 @@ fn desktop_builds_an_android_replica_from_source_links_and_reports_what_it_canno
         let mg = src_id("mgy-x", "/m", "Mangayomi", "");
         g.set_favourite(&json!({ "key": format!("manga:{mg}"), "mode": "manga", "id": mg, "title": "Mangayomi" }), &json!(["default"]));
     }
-    let b = shinkai_core::sync::bridge::build(&s.lock(), "dev1");
+    let b = shinyomi_core::sync::bridge::build(&s.lock(), "dev1");
     let r = &b.replica;
     assert_eq!(r["schema"], 3);
     let ids: Vec<i64> = r["manga"].as_array().unwrap().iter().map(|m| m["id"].as_i64().unwrap()).collect();
@@ -104,10 +104,10 @@ fn leaving_a_category_or_unfavouriting_becomes_android_tombstones() {
     g.set_favourite(&item, &json!(["a", "b"]));
     g.set_favourite(&item, &json!(["a"])); // left B
     let id = android_id("MIHON_1234", "/manga/solo");
-    let t = shinkai_core::sync::bridge::build(&g, "d").replica["tombstones"].clone();
+    let t = shinyomi_core::sync::bridge::build(&g, "d").replica["tombstones"].clone();
     assert!(t.as_array().unwrap().iter().any(|x| x["table"] == "favourites" && x["key"] == json!(format!("{id}:b"))), "{t}");
     g.set_favourite(&item, &json!([])); // gone entirely
-    let t = shinkai_core::sync::bridge::build(&g, "d").replica["tombstones"].clone();
+    let t = shinyomi_core::sync::bridge::build(&g, "d").replica["tombstones"].clone();
     for uid in ["a", "b"] { assert!(t.as_array().unwrap().iter().any(|x| x["key"] == json!(format!("{id}:{uid}"))), "{uid}: {t}"); }
 }
 
@@ -121,7 +121,7 @@ fn android_titles_arrive_as_anilist_or_source_titles_with_links_and_category_typ
     let r = replica("phone", vec![solo, show, dex],
         vec![category("t:Manhwa", "Manhwa", Some("MANGA"), 50), category("t:Anime", "Anime", Some("TV_MOVIES"), 50), category("t:Old", "Old", None, 50)],
         vec![fav(sid, "t:Manhwa", 60), fav(did, "t:Anime", 60), fav(xid, "t:Old", 60)], vec![scrob(sid, 21, 60)], vec![]);
-    let n = shinkai_core::sync::bridge::apply(&mut s.lock(), &[r], true);
+    let n = shinyomi_core::sync::bridge::apply(&mut s.lock(), &[r], true);
     assert!(n > 0);
     let g = s.lock();
     let cats: BTreeMap<String, Value> = g.favourites["categories"].as_array().unwrap().iter().map(|c| (c["id"].as_str().unwrap().to_string(), c.clone())).collect();
@@ -142,13 +142,13 @@ fn android_removals_and_renames_follow_version_order() {
     let sid = solo["id"].as_i64().unwrap();
     let r1 = replica("phone", vec![solo.clone()], vec![category("u1", "Reading", Some("MANGA"), 10), category("u2", "Later", Some("MANGA"), 10)],
         vec![fav(sid, "u1", 10), fav(sid, "u2", 10)], vec![scrob(sid, 21, 10)], vec![]);
-    shinkai_core::sync::bridge::apply(&mut s.lock(), &[r1], true);
+    shinyomi_core::sync::bridge::apply(&mut s.lock(), &[r1], true);
     assert_eq!(s.lock().favourites["items"]["manga:21"]["cats"], json!(["u1", "u2"]));
     // Android later removes the title from "Later" and renames "Reading"
     let mut gone = fav(sid, "u2", 20); gone["deleted_at"] = json!(20);
     let r2 = replica("phone", vec![solo], vec![category("u1", "Reading now", Some("MANGA"), 20), category("u2", "Later", Some("MANGA"), 10)],
         vec![fav(sid, "u1", 10), gone], vec![scrob(sid, 21, 10)], vec![json!({ "table": "favourites", "key": format!("{sid}:u2"), "v": 20 })]);
-    shinkai_core::sync::bridge::apply(&mut s.lock(), &[r2], false);
+    shinyomi_core::sync::bridge::apply(&mut s.lock(), &[r2], false);
     let g = s.lock();
     assert_eq!(g.favourites["items"]["manga:21"]["cats"], json!(["u1"]));
     assert!(g.favourites["categories"].as_array().unwrap().iter().any(|c| c["name"] == "Reading now"));
@@ -163,7 +163,7 @@ fn a_legacy_android_import_category_is_adopted_by_title_instead_of_duplicated() 
         g.set_favourite(&json!({ "key": "manga:21", "mode": "manga", "id": 21, "title": "Solo" }), &json!(["android-3"]));
     }
     let r = replica("phone", vec![], vec![category("uuid-1", "manhwa", Some("MANGA"), 5)], vec![], vec![], vec![]);
-    shinkai_core::sync::bridge::apply(&mut s.lock(), &[r], false);
+    shinyomi_core::sync::bridge::apply(&mut s.lock(), &[r], false);
     let g = s.lock();
     assert_eq!(g.favourites["categories"].as_array().unwrap().len(), 1);
     assert_eq!(g.favourites["categories"][0]["id"], "uuid-1");
@@ -224,7 +224,7 @@ fn github_style_providers_get_plain_canonical_json_not_gzip() {
 
 #[test]
 fn an_exported_backup_has_the_sections_yugen_restores_and_reads_back_into_the_desktop() {
-    use shinkai_core::{android_backup, zipx::Zip};
+    use shinyomi_core::{android_backup, zipx::Zip};
     let (_d, s) = device();
     {
         let mut g = s.lock();
@@ -233,7 +233,7 @@ fn an_exported_backup_has_the_sections_yugen_restores_and_reads_back_into_the_de
         g.set_favourite(&json!({ "key": "anime:55", "mode": "anime", "id": 55, "title": "Some Show", "cover": "c" }), &json!(["u-shows"]));
         g.add_history(&json!({ "key": "anime:55", "mode": "anime", "id": 55, "title": "Some Show", "number": 3, "label": "Episode 3" }));
     }
-    let (bytes, report) = shinkai_core::sync::bridge::export_backup(&s.lock(), 1_700_000_000_000).unwrap();
+    let (bytes, report) = shinyomi_core::sync::bridge::export_backup(&s.lock(), 1_700_000_000_000).unwrap();
     assert_eq!(report["favourites"], 1); assert_eq!(report["history"], 1);
     let z = Zip::from_bytes(bytes.clone()).unwrap();
     for entry in ["index", "history", "categories", "favourites", "scrobbling"] { assert!(z.has(entry), "missing section {entry}"); }
@@ -250,7 +250,7 @@ fn an_exported_backup_has_the_sections_yugen_restores_and_reads_back_into_the_de
 
 #[test]
 fn the_api_keeps_category_types_and_round_trips_the_android_backup() {
-    use shinkai_core::api::{Api, ApiConfig, NoDialogs};
+    use shinyomi_core::api::{Api, ApiConfig, NoDialogs};
     use base64::Engine;
     let (_d, s) = device();
     let api = Api::new(s.clone(), ApiConfig { zip_url: Box::new(|_, _| String::new()), stream_url: Box::new(|_, _| String::new()), dialogs: Arc::new(NoDialogs),
@@ -277,7 +277,7 @@ fn the_api_keeps_category_types_and_round_trips_the_android_backup() {
 
 #[test]
 fn a_backup_imports_titles_that_are_not_tracked_with_anilist_when_their_source_exists_here() {
-    use shinkai_core::android_backup::{to_shinkai, Backup};
+    use shinyomi_core::android_backup::{to_shinyomi, Backup};
     let m = |src: &str, url: &str, t: &str| manga(src, url, t);
     let (tracked, mihon, anime, parser) = (m("MIHON_1234", "/manga/solo", "Tracked"), m("MIHON_1234", "/manga/other", "Untracked manga"), m("ANIME_77", "/anime/a-b", "Untracked anime"), m("MANGADEX", "/title/abc", "Parser title"));
     let id = |x: &Value| x["id"].clone();
@@ -286,7 +286,7 @@ fn a_backup_imports_titles_that_are_not_tracked_with_anilist_when_their_source_e
     let b = Backup { app: "DeepSync".into(), categories: vec![cat], favourites: vec![f(&tracked), f(&mihon), f(&anime), f(&parser)],
         history: vec![json!({ "manga_id": id(&anime), "created_at": 1, "updated_at": 50, "chapter_id": 0, "page": 0, "scroll": 0.0, "percent": 0.0, "chapters": 0, "manga": anime })],
         scrobbling: vec![json!({ "scrobbler": 2, "id": 1, "manga_id": id(&tracked), "target_id": 21, "chapter": 0, "rating": 0.0 })] };
-    let c = to_shinkai(&b);
+    let c = to_shinyomi(&b);
     let items = c.favourites["items"].as_object().unwrap();
     assert!(items.contains_key("manga:21"), "AniList-tracked title keeps its AniList id");
     assert_eq!(c.links["src:ext:1234:21"], "/manga/solo", "...and remembers the source it came from");

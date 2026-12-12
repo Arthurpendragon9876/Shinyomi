@@ -42,9 +42,9 @@ export async function extensions({ query }) {
       h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '16px', alignItems: 'center' } },
         h('div', null, h('b', null, 'Extension runtime'), h('span', { class: 'chip ' + (ok ? 'acc' : ''), style: { marginLeft: '10px' } }, !ok ? 'Not set up' : upd ? 'Update available' : 'Ready')),
         h('div', { style: { display: 'flex', gap: '8px' } }, btn, ok && h('button', { class: 'btn', onclick: async () => (await api('ext:stop'), toast('Runtime stopped; it restarts when needed')) }, 'Stop'))),
-      h('p', { class: 'note', style: { margin: '10px 0 4px' } }, 'Aniyomi and Mihon extensions are Android programs. Shinkai runs them with the AnymeX desktop bridge, a separate Java process it starts for you.'),
+      h('p', { class: 'note', style: { margin: '10px 0 4px' } }, 'Aniyomi and Mihon extensions are Android programs. ShinYomi runs them with the AnymeX desktop bridge, a separate Java process it starts for you.'),
       h('p', { class: 'note', style: { margin: '0 0 4px' } },
-        rstat.java.found ? `Java ${rstat.java.major} (${rstat.java.managed ? 'downloaded by Shinkai' : 'system'}: ${rstat.java.path})` : rstat.java.tooOld ? `Java ${rstat.java.major} is too old; version ${rstat.minJava}+ is needed.` : `Java ${rstat.minJava}+ not found; setup will download one (about 50 MB).`,
+        rstat.java.found ? `Java ${rstat.java.major} (${rstat.java.managed ? 'downloaded by ShinYomi' : 'system'}: ${rstat.java.path})` : rstat.java.tooOld ? `Java ${rstat.java.major} is too old; version ${rstat.minJava}+ is needed.` : `Java ${rstat.minJava}+ not found; setup will download one (about 50 MB).`,
         ' · ', rstat.bridge.installed ? `Bridge ${rstat.bridge.version ? rstat.bridge.version + ', ' : ''}${mb(rstat.bridge.size)}` : 'Bridge not downloaded (about 42 MB)'),
       status,
       h('details', { style: { marginTop: '8px' } }, h('summary', { class: 'note', style: { cursor: 'pointer' } }, 'Use my own Java'),
@@ -58,7 +58,7 @@ export async function extensions({ query }) {
     if (S.settings.extensions?.acceptedRisk) return resolve(true)
     let close
     close = sheet({ title: 'Before you install extensions', side: 'center', body: h('div',
-      h('p', { class: 'note' }, 'Extensions are third-party programs written by other people. When you install one, it runs on your computer with your user permissions and can access the network and your files. Shinkai does not review them.'),
+      h('p', { class: 'note' }, 'Extensions are third-party programs written by other people. When you install one, it runs on your computer with your user permissions and can access the network and your files. ShinYomi does not review them.'),
       h('p', { class: 'note' }, 'Only add repos you trust, and install only what you need.'),
       h('div', { style: { display: 'flex', gap: '10px', marginTop: '18px' } },
         h('button', { class: 'btn primary', style: { flex: 1 }, onclick: async () => { await api('ext:accept'); S.settings = await api('settings:get'); close(); resolve(true) } }, 'I understand'),
@@ -141,7 +141,7 @@ export async function extensions({ query }) {
     const add = async () => { try { await api('ext:repoAdd', { url: input.value }); toast('Repo added'); drawTab() } catch (e) { toast(e.message, true) } }
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') add() })
     body.replaceChildren(
-      h('p', { class: 'note' }, 'A repo is an address that lists extensions. Shinkai does not come with any; add the ones you trust. Mangayomi and LNReader repos (index.json) run without Java; Aniyomi / Mihon repos (index.min.json or index.pb) need the Java runtime.'),
+      h('p', { class: 'note' }, 'A repo is an address that lists extensions. ShinYomi does not come with any; add the ones you trust. Mangayomi and LNReader repos (index.json) run without Java; Aniyomi / Mihon repos (index.min.json or index.pb) need the Java runtime.'),
       h('div', { style: { display: 'flex', gap: '8px', marginBottom: '16px' } }, input, h('button', { class: 'btn primary', onclick: add }, 'Add repo')),
       ...(list.length ? list.map((u) => h('div', { class: 's-row' }, h('div', { style: { minWidth: '0px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, u),
         h('button', { class: 'btn danger', onclick: async () => { await api('ext:repoRemove', { url: u }); drawTab() } }, icon('trash', 18)))) : [h('div', { class: 'empty' }, h('h3', null, 'No repos yet'))]))

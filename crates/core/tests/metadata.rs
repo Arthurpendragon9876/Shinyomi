@@ -1,8 +1,8 @@
 mod common;
 use common::mock;
 use serde_json::{json, Value};
-use shinkai_core::metadata::{best_match, from_mal, from_mangabaka, profile_of, ListOpts, Metadata};
-use shinkai_core::store::Store;
+use shinyomi_core::metadata::{best_match, from_mal, from_mangabaka, profile_of, ListOpts, Metadata};
+use shinyomi_core::store::Store;
 
 fn mal_node(o: Value) -> Value {
     let mut n = json!({ "id": 1, "title": "Frieren", "media_type": "tv", "mean": 9.3, "nsfw": "white", "genres": [{ "name": "Fantasy" }], "main_picture": { "large": "https://x/c.jpg" },

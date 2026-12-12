@@ -138,7 +138,7 @@ pub struct ListOpts<'a> { pub provider: &'a str, pub kind: &'a str, pub mode: &'
 
 pub struct Metadata { store: Arc<Store>, agent: ureq::Agent, mal: String, mb: String }
 impl Metadata {
-    pub fn new(store: Arc<Store>) -> Self { Self { store, agent: ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).user_agent("Shinkai").build(), mal: MAL_API.into(), mb: MB_API.into() } }
+    pub fn new(store: Arc<Store>) -> Self { Self { store, agent: ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).user_agent("ShinYomi").build(), mal: MAL_API.into(), mb: MB_API.into() } }
     /// Use other MyAnimeList / MangaBaka endpoints (tests, mirrors).
     pub fn with_bases(mut self, mal: &str, mb: &str) -> Self { self.mal = mal.trim_end_matches('/').into(); self.mb = mb.trim_end_matches('/').into(); self }
     pub fn supports(provider: &str, mode: &str) -> bool { provider == "anilist" || provider == "mal" || (provider == "mangabaka" && mode != "anime") }

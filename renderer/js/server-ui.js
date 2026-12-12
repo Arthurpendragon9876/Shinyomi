@@ -1,4 +1,4 @@
-// Settings > Server: network access, password, desktop app install, and remote Shinkai servers.
+// Settings > Server: network access, password, desktop app install, and remote ShinYomi servers.
 // Talks to the `server:*` channels handled by the Rust server itself (crates/app/src/server.rs).
 import { h, icon, api, toast, switchEl } from './core.js'
 
@@ -19,7 +19,7 @@ export function serverPane() {
     const out = []
 
     out.push(h('div', { class: 'card' },
-      h('div', null, h('b', null, `Shinkai ${st.version}`), ` is listening on ${st.listening}`),
+      h('div', null, h('b', null, `ShinYomi ${st.version}`), ` is listening on ${st.listening}`),
       h('div', { class: 'note', style: { marginTop: 6 } }, st.lanUrls.length ? ['Open it from other devices at: ', ...st.lanUrls.flatMap((u) => [h('code', null, u), ' '])] : 'Only this computer can connect right now.'),
       st.restartRequired && h('div', { class: 'note', style: { marginTop: 6, color: 'var(--danger, #ff8a8a)' } }, 'Saved settings (address or port) are not active yet. Restart the server.'),
       h('div', { style: { display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' } },
@@ -28,27 +28,27 @@ export function serverPane() {
       lock))
 
     out.push(h('h3', { style: { margin: '22px 0 6px' } }, 'Who can connect'))
-    out.push(row('Allow other devices on your network', c.hasPassword ? 'Phones, tablets and other computers can open Shinkai in a browser and sign in with the password.' : 'Set a password first.', sw(c.host !== '127.0.0.1' && c.host !== 'localhost', (on) => set({ host: on ? '0.0.0.0' : '127.0.0.1' })) ))
+    out.push(row('Allow other devices on your network', c.hasPassword ? 'Phones, tablets and other computers can open ShinYomi in a browser and sign in with the password.' : 'Set a password first.', sw(c.host !== '127.0.0.1' && c.host !== 'localhost', (on) => set({ host: on ? '0.0.0.0' : '127.0.0.1' })) ))
     out.push(row('Password', c.hasPassword ? 'Set. Other devices must sign in with it.' : 'Not set. Required before other devices can connect.', h('div', { style: { display: 'flex', gap: 8 } },
       h('button', { class: 'btn', onclick: () => { const p = prompt('New password (at least 8 characters)'); if (p) run(() => api('server:setPassword', { password: p }), 'Password changed. Devices must sign in again.') } }, c.hasPassword ? 'Change' : 'Set password'),
       c.hasPassword && c.host === '127.0.0.1' && h('button', { class: 'btn danger', onclick: () => run(() => api('server:setPassword', { password: '' }), 'Password removed') }, 'Remove'))))
     out.push(row('Port', 'Keep it fixed so bookmarks and the launcher keep working', text(String(c.port), '7802', (v) => set({ port: parseInt(v, 10) || 7802 }), 90)))
-    out.push(row('Allowed host names', 'Only needed behind a reverse proxy or with your own domain, comma separated. IP addresses and this machine’s name always work.', text(c.allowedHosts.join(', '), 'shinkai.example.com', (v) => set({ allowedHosts: v.split(',').map((s) => s.trim()).filter(Boolean) }), 260)))
+    out.push(row('Allowed host names', 'Only needed behind a reverse proxy or with your own domain, comma separated. IP addresses and this machine’s name always work.', text(c.allowedHosts.join(', '), 'shinyomi.example.com', (v) => set({ allowedHosts: v.split(',').map((s) => s.trim()).filter(Boolean) }), 260)))
     out.push(row('Ask for the password on this computer too', null, sw(c.localNeedsPassword, (v) => set({ localNeedsPassword: v }))))
     out.push(row('Allow admin actions from other devices', 'Lets signed-in devices change library folders, install extensions and run mpv on the server. Off is safer.', sw(c.remoteAdmin, (v) => set({ remoteAdmin: v }))))
-    out.push(h('p', { class: 'note' }, 'Shinkai speaks plain HTTP. Use it on a network you trust, or put it behind a reverse proxy that adds HTTPS before exposing it to the internet.'))
+    out.push(h('p', { class: 'note' }, 'ShinYomi speaks plain HTTP. Use it on a network you trust, or put it behind a reverse proxy that adds HTTPS before exposing it to the internet.'))
 
     out.push(h('h3', { style: { margin: '22px 0 6px' } }, 'Desktop app'))
     if (!local) out.push(h('p', { class: 'note' }, 'Installing is done on the server machine itself.'))
     else {
-      out.push(row('Install as app', 'Adds a launcher to your app menu that starts the server and opens Shinkai in its own window (window type chosen below). Optional: start the server when you log in.', h('div', { style: { display: 'flex', gap: 8 } },
+      out.push(row('Install as app', 'Adds a launcher to your app menu that starts the server and opens ShinYomi in its own window (window type chosen below). Optional: start the server when you log in.', h('div', { style: { display: 'flex', gap: 8 } },
         h('button', { class: 'btn primary', onclick: () => run(async () => (await api('server:install', { autostart: c.autostart, windowMode: c.windowMode })).log.join('\n'), (log) => (alert(log), 'Installed')) }, inst.desktop ? 'Reinstall / update' : 'Install'),
         inst.desktop && h('button', { class: 'btn danger', onclick: () => confirm('Remove the launcher and service? Your data stays.') && run(async () => { const r = await api('server:uninstall'); if (r.stopping) { box.replaceChildren(h('p', { class: 'note' }, 'Uninstalled. The installed server is stopping, so this window will stop working. Your library data and settings were not touched. You can close it.')); box.dataset.gone = '1' } return r.log.join('\n') }, (log) => (alert(log), 'Removed')) }, 'Uninstall'))))
       out.push(row('Start server when I log in', inst.systemd ? 'Applied the next time you install or reinstall.' : 'systemd user services were not found; an autostart entry is used instead.', sw(c.autostart, (v) => set({ autostart: v }, 'Saved. Reinstall to apply.'))))
     }
     const mode = c.windowMode === 'browser' ? 'browser' : 'native'
     const modes = [['native', 'App window (no tabs, native Wayland window)'], ['browser', 'Normal browser tab']]
-    out.push(row('Window type', mode === 'browser' ? 'Shinkai opens as a tab in your default browser.' : (st.browsers.length ? 'Shinkai opens in its own window using your installed browser as the engine: no tabs or address bar, and a real Wayland window on Wayland sessions.' : 'No Chromium-based browser found. Install Chromium, Brave, Chrome, Vivaldi or Edge for the app window; until then your default browser is used.'),
+    out.push(row('Window type', mode === 'browser' ? 'ShinYomi opens as a tab in your default browser.' : (st.browsers.length ? 'ShinYomi opens in its own window using your installed browser as the engine: no tabs or address bar, and a real Wayland window on Wayland sessions.' : 'No Chromium-based browser found. Install Chromium, Brave, Chrome, Vivaldi or Edge for the app window; until then your default browser is used.'),
       h('select', { class: 'input', style: { width: 'auto', minWidth: 250 }, onchange: (e) => set({ windowMode: e.target.value }, 'Saved. Applies the next time you open the app.') }, modes.map(([v, l]) => h('option', { value: v, selected: v === mode }, l)))))
     if (mode === 'native') {
       out.push(row('Browser for the app window', st.browsers.length ? 'Any Chromium-based browser works. Needs H.264/AAC support for video.' : 'None found.', h('select', { class: 'input', style: { width: 'auto', minWidth: 150 }, onchange: (e) => set({ browser: e.target.value }) }, [['auto', 'Automatic'], ...st.browsers.map((b) => [b, b])].map(([v, l]) => h('option', { value: v, selected: v === c.browser }, l)))))
@@ -56,7 +56,7 @@ export function serverPane() {
     }
 
     out.push(h('h3', { style: { margin: '22px 0 6px' } }, 'Servers'))
-    out.push(h('p', { class: 'note' }, 'Use Shinkai from a server running on another machine (yours, or one you were given access to). The app window then opens that server instead of starting a local one.'))
+    out.push(h('p', { class: 'note' }, 'Use ShinYomi from a server running on another machine (yours, or one you were given access to). The app window then opens that server instead of starting a local one.'))
     const list = [{ name: 'local', url: st.localUrl, own: true }, ...c.remotes]
     for (const r of list) out.push(h('div', { class: 's-row' }, h('div', null, h('b', null, r.own ? 'This computer' : r.name), h('div', { class: 'd' }, r.url)),
       h('div', { style: { display: 'flex', gap: 8, alignItems: 'center' } },

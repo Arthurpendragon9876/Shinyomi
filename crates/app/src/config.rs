@@ -23,22 +23,24 @@ pub struct ServerConfig {
     pub local_needs_password: bool,
     /// Let logged-in remote devices use actions that act on the server machine: folder dialogs, extension install, library paths, mpv ...
     pub remote_admin: bool,
-    /// How `shinkai open` shows the UI: "native" (default; "auto" means the same): an app window of the installed Chromium-based browser, with no tabs or
+    /// How `shinyomi open` shows the UI: "native" (default; "auto" means the same): an app window of the installed Chromium-based browser, with no tabs or
     /// address bar, running as a Wayland client on Wayland sessions; or "browser": a normal tab in the default browser.
     pub window_mode: String,
     /// "auto" or the name of a Chromium-based browser command. Used for the app window.
     pub browser: String,
     pub browser_flags: String,
     pub autostart: bool,
-    /// What `shinkai open` shows: "local" (this machine's server) or the name of an entry in `remotes`.
+    /// What `shinyomi open` shows: "local" (this machine's server) or the name of an entry in `remotes`.
     pub profile: String,
     pub remotes: Vec<Remote>,
+    /// Theme pack every device sees until it picks its own (a cookie). Built-in: "shinkai" or "yomi"; installed packs work too.
+    pub theme_pack: String,
 }
 
 impl Default for ServerConfig {
     fn default() -> Self {
         ServerConfig { host: "127.0.0.1".into(), port: DEFAULT_PORT, password_hash: String::new(), allowed_hosts: vec![], local_needs_password: false,
-            remote_admin: false, window_mode: "native".into(), browser: "auto".into(), browser_flags: String::new(), autostart: false, profile: "local".into(), remotes: vec![] }
+            remote_admin: false, window_mode: "native".into(), browser: "auto".into(), browser_flags: String::new(), autostart: false, profile: "local".into(), remotes: vec![], theme_pack: "shinkai".into() }
     }
 }
 
@@ -56,6 +58,7 @@ pub fn load(dir: &Path) -> ServerConfig {
 
 /// Validates what the user typed. Returns a message for the first problem found.
 pub fn validate(c: &ServerConfig) -> Result<(), String> {
+    if !shinyomi_core::themes::valid_id(&c.theme_pack) { return Err("Theme pack id is not valid".into()); }
     if !matches!(c.window_mode.as_str(), "auto" | "native" | "browser") { return Err("Window type must be native or browser".into()); }
     if !(c.host == "localhost" || c.host.parse::<std::net::IpAddr>().is_ok()) { return Err("Bind address must be an IP address such as 127.0.0.1 or 0.0.0.0".into()); }
     if c.port < 1024 { return Err("Port must be between 1024 and 65535".into()); }

@@ -94,7 +94,7 @@ impl Backend for GitHub {
         Ok(Box::new(Sess { gh: self, root: format!("{}/repos/{login}/{REPO}/contents", self.api), token }))
     }
 }
-/// Android keeps its replicas in `replicas/`; Shinkai's own are in `desktop/`. The Android-format file Shinkai writes goes where Yugen looks.
+/// Android keeps its replicas in `replicas/`; ShinYomi's own are in `desktop/`. The Android-format file ShinYomi writes goes where Yugen looks.
 fn dir_of(name: &str) -> &'static str { if name.contains(crate::sync::bridge::SUFFIX) { ANDROID_DIR } else { DIR } }
 impl Session for Sess<'_> {
     fn list(&mut self) -> Res<Vec<RemoteFile>> {

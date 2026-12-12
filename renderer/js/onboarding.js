@@ -41,7 +41,7 @@ export function showOnboarding() {
         providerList({ onConnected: () => { toast('Syncing your library…'); setTimeout(() => window.dispatchEvent(new Event('ds:refresh')), 2500) } }),
         h('div', { class: 'h3' }, 'Local archive restore'),
         h('div', { class: 's-row' }, h('div', null, h('b', null, 'Android backup'), h('div', { class: 'd' }, 'A .bk.zip from Yugen, Kototoro or Usagi. Titles tracked with AniList come across.')), h('button', { class: 'btn', onclick: () => file.click() }, 'Choose file')),
-        h('div', { class: 's-row' }, h('div', null, h('b', null, 'Shinkai / Yomi backup'), h('div', { class: 'd' }, 'A .json exported from Data & backup.')), h('button', { class: 'btn', onclick: () => json.click() }, 'Choose file')), file, json), nav(true, 'Continue')]
+        h('div', { class: 's-row' }, h('div', null, h('b', null, 'ShinYomi / Yomi backup'), h('div', { class: 'd' }, 'A .json exported from Data & backup.')), h('button', { class: 'btn', onclick: () => json.click() }, 'Choose file')), file, json), nav(true, 'Continue')]
     },
     () => [page('You’re set', 'Add anime and manga sources under Extensions, and sign in to AniList under Settings → Trackers to keep progress in step. Cloud sync lives in Settings → Cloud sync.'), nav(true, 'Open the app')],
   ]

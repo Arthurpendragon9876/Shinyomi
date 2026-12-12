@@ -31,12 +31,12 @@ img { display: block; }
 .hidden { display: none !important; }
 
 /* ---- shell ---------------------------------------------------------------------------------------------------- */
-#root { display: grid; grid-template-rows: auto 1fr; height: 100%; }
-#titlebar { height: 34px; display: flex; align-items: center; justify-content: center; position: relative; background: var(--bg); -webkit-app-region: drag; font-weight: 600; font-size: 13px; border-bottom: 1px solid var(--line); }
+#root { display: flex; flex-direction: column; height: 100%; } /* flex, not a two-row grid: with the titlebar hidden the app used to fall into the auto row and shrink to its content */
+#titlebar { flex: none; height: 34px; display: flex; align-items: center; justify-content: center; position: relative; background: var(--bg); -webkit-app-region: drag; font-weight: 600; font-size: 13px; border-bottom: 1px solid var(--line); }
 #titlebar .wc { position: absolute; right: 14px; display: flex; gap: 8px; -webkit-app-region: no-drag; }
 #titlebar .wc button { width: 14px; height: 14px; border-radius: 50%; }
 .wc .min { background: #e7d441; } .wc .max { background: #2fd05b; } .wc .cls { background: #ff4d4d; }
-#app { display: grid; grid-template-columns: var(--sidebar-w) 1fr; min-height: 0; }
+#app { display: grid; grid-template-columns: var(--sidebar-w) 1fr; grid-template-rows: minmax(0, 1fr); flex: 1 1 0; min-height: 0; }
 #sidebar { display: flex; flex-direction: column; align-items: center; padding: 14px 0 12px; gap: 4px; background: var(--bg); border-right: 1px solid rgb(var(--fg) / .04); z-index: 20; }
 #sidebar .logo { width: 42px; height: 42px; border-radius: 50%; margin-bottom: 12px; cursor: pointer; transition: transform .2s; }
 #sidebar .logo:hover { transform: scale(1.06); }
@@ -529,3 +529,32 @@ select.input { appearance: none; padding-right: 30px; background-image: linear-g
 /* Player: "no sound" notice */
 .player .p-nosound { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: center; max-width: 92%; padding: 10px 14px; border-radius: 16px; background: #000d; color: #fff; font-size: 13px; backdrop-filter: blur(8px); }
 .player .p-nosound.hidden { display: none; }
+
+/* Settings > Plugins */
+.pk-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.pk-tab { padding: 9px 18px; border-radius: 999px; background: var(--surface); color: var(--text); border: 1px solid var(--line); font: inherit; font-weight: 600; cursor: pointer; }
+.pk-tab:hover { background: var(--surface-3); }
+.pk-tab.on { background: rgb(var(--accent) / .16); color: rgb(var(--accent)); border-color: rgb(var(--accent) / .5); }
+.pk-body { display: grid; gap: 12px; align-content: start; }
+.pk-body .s-row { margin-bottom: 0; }
+.pk-intro { margin: 0 0 4px; line-height: 1.5; }
+.pk-card { display: flex; align-items: center; gap: 18px; padding: 18px 20px; }
+.pk-card.on { outline: 2px solid rgb(var(--accent) / .7); }
+.pk-icon { border-radius: 12px; flex: none; object-fit: contain; }
+.pk-info { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.pk-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.pk-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; flex: none; }
+.pk-badge { padding: 6px 14px; border-radius: 999px; background: rgb(var(--accent) / .16); color: rgb(var(--accent)); font-weight: 600; font-size: 13px; }
+.pk-code { background: var(--surface-3); padding: 4px 10px; border-radius: 8px; }
+.pk-sample { display: grid; gap: 6px; font-size: 22px; }
+.pk-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 10px; }
+.pk-ico { display: grid; justify-items: center; gap: 6px; padding: 10px 4px; border-radius: 12px; background: var(--surface-3); }
+.pk-ico small { color: var(--muted); font-size: 11px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 720px) { .pk-card { flex-wrap: wrap; } .pk-actions { justify-content: flex-start; } }
+.pk-pick { display: grid; gap: 6px; text-align: left; width: 100%; cursor: pointer; color: var(--text); font: inherit; transition: background .15s; }
+.pk-pick:hover { background: var(--surface-3); }
+.pk-pick.on { outline: 2px solid rgb(var(--accent) / .7); }
+.pk-pick-name { font-weight: 700; font-size: 17px; }
+.pk-pick-sample { font-size: 20px; }
+.pk-strip { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 4px 0; }
+.pk-strip-i { display: inline-grid; place-items: center; }

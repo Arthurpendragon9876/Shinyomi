@@ -52,7 +52,7 @@ pub fn run_sync(store: &Store, backend: &dyn Backend) -> Res<Value> {
         let parsed = s.download_bytes(f).and_then(|b| text_of(&b)).and_then(|t| {
             let j: Value = serde_json::from_str(&t).map_err(|e| ApiError::new(e.to_string()))?;
             if j["app"].as_str() == Some(super::replica::APP) { return parse_replica(&t).map(|r| (r, false)); }
-            if !bridge::is_android_replica(&j) { return Err(ApiError::new("Not a Shinkai/Yomi or Yugen replica")); }
+            if !bridge::is_android_replica(&j) { return Err(ApiError::new("Not a ShinYomi/Yomi or Yugen replica")); }
             if j["schema"].as_i64().unwrap_or(0) > bridge::SCHEMA { return Err(ApiError::new("A newer Yugen version wrote this replica; update this app")); }
             Ok((j, true))
         });

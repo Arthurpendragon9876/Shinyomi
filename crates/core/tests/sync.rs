@@ -2,14 +2,14 @@
 mod common;
 use common::serve;
 use serde_json::{json, Value};
-use shinkai_core::store::Store;
-use shinkai_core::sync::backends::{self, github::GitHub, oauth, webdav::{is_local_host, WebDav}, Backend, RemoteFile, Session};
-use shinkai_core::sync::canonical::encode;
-use shinkai_core::sync::engine::run_sync;
-use shinkai_core::sync::merger::{merge, Remote};
-use shinkai_core::sync::secrets::Secrets;
-use shinkai_core::sync::{Backends, CloudSync};
-use shinkai_core::util::Res;
+use shinyomi_core::store::Store;
+use shinyomi_core::sync::backends::{self, github::GitHub, oauth, webdav::{is_local_host, WebDav}, Backend, RemoteFile, Session};
+use shinyomi_core::sync::canonical::encode;
+use shinyomi_core::sync::engine::run_sync;
+use shinyomi_core::sync::merger::{merge, Remote};
+use shinyomi_core::sync::secrets::Secrets;
+use shinyomi_core::sync::{Backends, CloudSync};
+use shinyomi_core::util::Res;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
@@ -49,7 +49,7 @@ fn merger_ties_converge_and_a_joining_device_adopts_remote_version_zero_state() 
     let (x, y) = (vec![rec("k", 4, "aaa")], vec![rec("k", 4, "bbb")]);
     let on_x = merge(&x, &[], &[remote(y.clone(), vec![])], false);
     let on_y = merge(&y, &[], &[remote(x.clone(), vec![])], false);
-    let winner = |m: &shinkai_core::sync::merger::Merged, own: &Value| m.upserts.first().unwrap_or(own)["data"].clone();
+    let winner = |m: &shinyomi_core::sync::merger::Merged, own: &Value| m.upserts.first().unwrap_or(own)["data"].clone();
     assert_eq!(winner(&on_x, &x[0]), winner(&on_y, &y[0]), "both devices pick the same winner");
     let local = [rec("s", 0, "zdefault")];
     let theirs = || vec![remote(vec![rec("s", 0, "remote")], vec![])];
@@ -142,11 +142,11 @@ fn dav_server() -> (String, Arc<Mutex<HashMap<String, String>>>) {
         let auth = headers.iter().find(|(k, _)| k == "authorization").map(|(_, v)| v.as_str()).unwrap_or("");
         use base64::Engine;
         if auth != format!("Basic {}", base64::engine::general_purpose::STANDARD.encode("me:pw")) { return (401, String::new()); }
-        let name = shinkai_core::util::decode_uri(url.split('/').filter(|s| !s.is_empty()).last().unwrap_or(""));
+        let name = shinyomi_core::util::decode_uri(url.split('/').filter(|s| !s.is_empty()).last().unwrap_or(""));
         match method {
             "PROPFIND" if url.ends_with("/DeepSync/") => {
                 if !*folder.lock().unwrap() { return (404, String::new()); }
-                let list: String = f.lock().unwrap().iter().map(|(n, t)| format!("<d:response><d:href>/dav/DeepSync/{}</d:href><d:propstat><d:prop><d:getetag>\"{}-{}\"</d:getetag><d:resourcetype/></d:prop></d:propstat></d:response>", shinkai_core::util::encode_uri_component(n), t.len(), t.bytes().map(|b| b as u64).sum::<u64>())).collect();
+                let list: String = f.lock().unwrap().iter().map(|(n, t)| format!("<d:response><d:href>/dav/DeepSync/{}</d:href><d:propstat><d:prop><d:getetag>\"{}-{}\"</d:getetag><d:resourcetype/></d:prop></d:propstat></d:response>", shinyomi_core::util::encode_uri_component(n), t.len(), t.bytes().map(|b| b as u64).sum::<u64>())).collect();
                 (207, format!("<?xml version=\"1.0\"?><d:multistatus xmlns:d=\"DAV:\"><d:response><d:href>/dav/DeepSync/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>{list}</d:multistatus>"))
             }
             "MKCOL" => { *folder.lock().unwrap() = true; (201, String::new()) }
@@ -225,9 +225,9 @@ fn github_creates_a_private_repo_refuses_a_public_one_handles_sha_conflicts() {
         if path == "/user" && method == "GET" { return (200, json!({ "login": "viktor" }).to_string()); }
         if path == "/repos/viktor/deepsync-sync" { return if s.exists { (200, json!({ "private": !s.public }).to_string()) } else { (404, "{}".into()) }; }
         if path == "/user/repos" { s.exists = true; return (201, "{}".into()); }
-        // two folders, like the real repo: `desktop/` (Shinkai's own replicas) and `replicas/` (Yugen's; Shinkai's Android-format file goes there too)
+        // two folders, like the real repo: `desktop/` (ShinYomi's own replicas) and `replicas/` (Yugen's; ShinYomi's Android-format file goes there too)
         let (dir, rest) = if let Some(r) = path.strip_prefix("/repos/viktor/deepsync-sync/contents/desktop") { ("desktop", r) } else if let Some(r) = path.strip_prefix("/repos/viktor/deepsync-sync/contents/replicas") { ("replicas", r) } else { return (500, "{}".into()) };
-        let name = shinkai_core::util::decode_uri(rest.trim_start_matches('/'));
+        let name = shinyomi_core::util::decode_uri(rest.trim_start_matches('/'));
         let here = |n: &str| n.contains("-android") == (dir == "replicas");
         if name.is_empty() {
             let mine: Vec<_> = s.files.iter().filter(|(n, _)| here(n)).collect();

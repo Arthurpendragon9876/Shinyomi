@@ -2,7 +2,7 @@ import { SUB_LANGS } from '../subs.js'
 import { PROVIDERS, activeProvider, catalogueOn, fromTracker, openMetadataSheet } from '../metadata.js'
 import { mountFab } from '../fab.js'
 import { PLAYER_ACTIONS, bindings, defaultKeys, assign, unassign, isBindable, tokenOf, labelOf } from '../keys.js'
-import { h, icon, S, api, go, saveSettings, switchEl, segmented, toast, clear } from '../core.js'
+import { h, icon, pack, S, api, go, saveSettings, switchEl, segmented, toast, clear } from '../core.js'
 import { applyTheme, MODES } from '../theme.js'
 import { setStartupAnimation } from '../splash.js'
 import { THEMES } from '../theme-data.js'
@@ -10,12 +10,13 @@ import { CAROUSELS } from './home.js'
 import { mangaPrefs, novelPrefs, setGlobalManga, setGlobalNovel, NOVEL_THEMES } from '../reader-settings.js'
 import { syncPane } from '../sync-ui.js'
 import { serverPane } from '../server-ui.js'
+import { pluginsPane } from '../plugins-ui.js'
 import { groupPreset, setGroupPreset, clearAllGroupPrefs, skipDuplicates, setSkipDuplicates } from '../prefs.js'
 
 const PANES = [
   ['appearance', 'Appearance', 'Theme, color mode, banner style', 'gear'], ['home', 'Home layout', 'Choose which rows appear', 'grid'], ['trackers', 'Trackers', 'AniList and other services', 'sync'],
   ['chapters', 'Chapters', 'Official / unofficial scanlations', 'list'], ['reader', 'Readers', 'Manga and novel reader defaults', 'book'], ['library', 'Library', 'Anime, manga and novel folders', 'folder'], ['player', 'Player', 'Built-in player or mpv', 'play'], ['content', 'Content & privacy', 'Adult filter, incognito, demo mode', 'eyeoff'],
-  ['sync', 'Cloud sync', 'GitHub, Dropbox, OneDrive, WebDAV', 'sync'], ['server', 'Server', 'Network access, password, desktop app', 'gear'], ['data', 'Data & backup', 'Export, import, cache', 'download'], ['about', 'About', 'Version, licence, credits', 'info'],
+  ['plugins', 'Plugins', 'UI, fonts, icons, animation, community packs', 'puzzle'], ['sync', 'Cloud sync', 'GitHub, Dropbox, OneDrive, WebDAV', 'sync'], ['server', 'Server', 'Network access, password, desktop app', 'gear'], ['data', 'Data & backup', 'Export, import, cache', 'download'], ['about', 'About', 'Version, licence, credits', 'info'],
 ]
 const row = (title, desc, control) => h('div', { class: 's-row' }, h('div', null, h('b', null, title), desc && h('div', { class: 'd' }, desc)), control)
 const sel = (value, opts, onChange) => {
@@ -82,14 +83,14 @@ const panes = {
     return [
       row('Color mode', 'Dark, light, or follow your system', segmented(MODES, S.settings.colorMode || 'dark', async (v) => { await setTheme({ colorMode: v }); drawThemes() })),
       row('AMOLED black', 'Pure black background in dark mode', switchEl(!!S.settings.amoled, (v) => setTheme({ amoled: v }))),
-      row('Startup animation', 'Play the Shinkai boot screen when the app opens', switchEl(S.settings.startupAnimation !== false, async (v) => { await saveSettings({ startupAnimation: v }); setStartupAnimation(v) })),
+      row('Startup animation', `Play the ${pack.name} boot screen when the app opens`, switchEl(S.settings.startupAnimation !== false, async (v) => { await saveSettings({ startupAnimation: v }); setStartupAnimation(v) })),
       h('div', { class: 'h3' }, 'Theme'), h('p', { class: 'note', style: { marginBottom: 10 } }, 'The same color themes as the Android app.'), grid2,
       h('div', { class: 'h3' }, 'Home banner style'), grid,
       row('Auto-rotate banner', 'Advance to the next title every 8 seconds', switchEl(S.settings.autoRotate, (v) => saveSettings({ autoRotate: v }))),
       row('Metadata source', `Which tracker drives Home, search and titles opened from a source. Now: ${catalogueOn() ? 'Source catalogue' : PROVIDERS[activeProvider()].name}, covers and info from ${fromTracker() ? 'the tracker' : 'the source'}. Same as the floating preferences button.`, h('button', { class: 'btn', onclick: () => openMetadataSheet() }, icon('sliders', 18), 'Configure')),
       row('Floating buttons', 'The preferences and mode buttons in the corner of every page. Tap the mode button to continue, drag it to switch mode, hold it for the last title’s details. Needs a restart of the page.', switchEl(S.settings.floatingButtons !== false, async (v) => { await saveSettings({ floatingButtons: v }); mountFab() })),
       row('Title language', 'How titles are displayed everywhere', sel(S.settings.titleLanguage, [['romaji', 'Romaji'], ['english', 'English'], ['native', 'Native']], (v) => saveSettings({ titleLanguage: v }))),
-      row('Custom title bar', 'Draw window buttons inside the app. Leave off to use your window manager’s title bar (Hyprland, KDE, GNOME…). Needs a restart.', switchEl(S.settings.customTitlebar, (v) => { saveSettings({ customTitlebar: v }); toast('Restart Shinkai to apply') })),
+      row('Custom title bar', 'Draw window buttons inside the app. Leave off to use your window manager’s title bar (Hyprland, KDE, GNOME…). Needs a restart.', switchEl(S.settings.customTitlebar, (v) => { saveSettings({ customTitlebar: v }); toast('Restart ShinYomi to apply') })),
     ]
   },
   home() {
@@ -198,20 +199,21 @@ const panes = {
   },
   sync() { return [syncPane()] },
   server() { return [serverPane()] },
+  plugins() { return [pluginsPane()] },
   data() {
     const file = h('input', { type: 'file', accept: '.json', class: 'hidden', onchange: async (e) => { try { await api('backup:import', { data: JSON.parse(await e.target.files[0].text()) }); toast('Backup imported'); window.dispatchEvent(new Event('ds:boot')) } catch (er) { toast('Invalid backup file: ' + er.message, true) } } })
     const toB64 = (buf) => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s) }
     const androidFile = h('input', { type: 'file', accept: '.zip', class: 'hidden', onchange: async (e) => { try { const f = e.target.files[0]; if (!f) return; const r = await api('backup:importAndroid', { b64: toB64(await f.arrayBuffer()) }); toast(`Imported ${r.favourites} favourites, ${r.history} history entries` + (r.sourceOnly ? ` (${r.sourceOnly} not on AniList, kept as source titles)` : '') + (r.unmatched.length ? `; ${r.unmatched.length} skipped: their source does not exist here and they are not tracked with AniList` : '')); window.dispatchEvent(new Event('ds:boot')) } catch (er) { toast('Cannot read Android backup: ' + er.message, true) } e.target.value = '' } })
     return [row('Export backup', 'Settings, progress, library links, favourites, history and stats as a JSON file. Tracker tokens are never included.', h('button', { class: 'btn', onclick: async () => {
       const blob = new Blob([JSON.stringify(await api('backup:export'), null, 2)], { type: 'application/json' })
-      const a = h('a', { href: URL.createObjectURL(blob), download: 'shinkai-backup.json' }); document.body.append(a); a.click(); a.remove()
+      const a = h('a', { href: URL.createObjectURL(blob), download: 'shinyomi-backup.json' }); document.body.append(a); a.click(); a.remove()
     } }, icon('download', 18), 'Export')),
     row('Import backup', 'Merges a previously exported file', h('button', { class: 'btn', onclick: () => file.click() }, 'Import')), file,
     row('Export for Android', 'Writes a .bk.zip that Yugen restores (Settings > Backup & restore). Only titles Android can open are included: ones opened from a source, or linked to a source on desktop.', h('button', { class: 'btn', onclick: async () => {
       try {
         const r = await api('backup:exportAndroid')
         const bin = atob(r.b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i)
-        const a = h('a', { href: URL.createObjectURL(new Blob([u], { type: 'application/zip' })), download: 'shinkai-for-yugen.bk.zip' }); document.body.append(a); a.click(); a.remove()
+        const a = h('a', { href: URL.createObjectURL(new Blob([u], { type: 'application/zip' })), download: 'shinyomi-for-yugen.bk.zip' }); document.body.append(a); a.click(); a.remove()
         const n = r.report.skipped.length
         toast(`Exported ${r.report.favourites} favourites, ${r.report.history} history entries` + (n ? ` (${n} left out: no source Android can open)` : ''))
       } catch (er) { toast('Export failed: ' + er.message, true) }
@@ -221,14 +223,14 @@ const panes = {
     row('Data folder', 'Where settings and progress are stored', h('button', { class: 'btn', onclick: () => api('app:openDataDir') }, icon('folder', 18), 'Open'))]
   },
   about() {
-    return [h('div', { class: 'card', style: { display: 'flex', gap: 18, alignItems: 'center' } }, h('img', { src: 'assets/icon.png', width: 72, height: 72, style: { borderRadius: 18 }, alt: '' }),
-      h('div', null, h('h3', { style: { fontSize: 22 } }, 'Shinkai'), h('div', { class: 'note' }, 'Version 0.1.0 · GPL-3.0 · Linux'))),
-      h('p', { class: 'note', style: { marginTop: 18 } }, 'Shinkai is the desktop companion to DeepSync (Yugen) for Android; the Android app is built on Kotatsu and DropSauce. The layout takes its design cues from Seanime. Metadata comes from AniList; chapter pages from MangaDex or your own files.')]
+    return [h('div', { class: 'card', style: { display: 'flex', gap: 18, alignItems: 'center' } }, h('img', { src: pack.icon, width: 72, height: 72, style: { borderRadius: 18 }, alt: '' }),
+      h('div', null, h('h3', { style: { fontSize: 22 } }, 'ShinYomi'), h('div', { class: 'note' }, `Version 0.1.0 · GPL-3.0 · ${pack.name} theme`))),
+      h('p', { class: 'note', style: { marginTop: 18 } }, 'ShinYomi is the desktop companion to DeepSync (Yugen) for Android; the Android app is built on Kotatsu and DropSauce. The layout takes its design cues from Seanime. Metadata comes from AniList; chapter pages from MangaDex or your own files.')]
   },
 }
 
 export async function settings({ params }) {
-  const tab = params.tab || 'appearance'
+  const tab = params.tab === 'themes' ? 'plugins' : (params.tab || 'appearance')
   const menu = h('div', { class: 's-menu' }, PANES.map(([k, n, d, ic]) => h('div', { class: 's-item' + (k === tab ? ' on' : ''), 'data-k': k, onclick: () => go('/settings/' + k) }, h('div', { class: 'ib' }, icon(ic, 18)), h('div', null, n, h('small', null, d)))))
   const title = PANES.find((p) => p[0] === tab)?.[1] || 'Settings'
   return h('div', { class: 'settings' }, menu, h('div', { class: 's-pane' }, h('h2', null, title), ...(panes[tab] || panes.appearance)()))

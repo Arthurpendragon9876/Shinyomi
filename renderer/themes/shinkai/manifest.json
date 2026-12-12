@@ -1,0 +1,14 @@
+{
+  "id": "shinkai",
+  "name": "Shinkai",
+  "version": "1.0.0",
+  "author": "ShinYomi",
+  "license": "GPL-3.0-only",
+  "description": "The Android app's look: Material 3 shapes, floating pill navigation, titles on the covers, and a terminal-style boot screen.",
+  "appName": "Shinkai",
+  "skin": "skin.css",
+  "icon": "assets/icon.png",
+  "logo": "assets/logo-mark.png",
+  "splash": { "css": "splash.css", "html": "splash.html", "minMs": 2700, "holdMs": 0, "removeMs": 400 },
+  "layout": { "nav": "rail", "poster": "overlay" }
+}

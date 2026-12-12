@@ -108,12 +108,12 @@ function decryptAESGCM(enc, keyHex, ivHex, tagHex) { return __h.crypto("decryptA
 function unpackJs(code) { return __h.crypto("unpackJs", JSON.stringify([code])); }
 function unpackJsAndCombine(code) { return __h.crypto("unpackJsAndCombine", JSON.stringify([code])); }
 function parseDates(value, format, locale) { return JSON.parse(__h.crypto("parseDates", JSON.stringify([value, format, locale]))); }
-function deobfuscateJsPassword() { throw new Error("deobfuscateJsPassword is not supported in Shinkai yet"); }
-async function evaluateJavascriptViaWebview() { throw new Error("Running scripts in a hidden web view is not supported in Shinkai yet"); }
+function deobfuscateJsPassword() { throw new Error("deobfuscateJsPassword is not supported in ShinYomi yet"); }
+async function evaluateJavascriptViaWebview() { throw new Error("Running scripts in a hidden web view is not supported in ShinYomi yet"); }
 async function createHlsProxyUrl(url) { return url; }
-async function parseEpub() { throw new Error("EPUB parsing from sources is not supported in Shinkai yet"); }
-async function parseEpubChapter() { throw new Error("EPUB parsing from sources is not supported in Shinkai yet"); }
-${EXTRACTORS.map((n) => `async function ${n}() { throw new Error("The ${n.replace('Extractor', '')} video host helper is not available in Shinkai yet"); }`).join('\n')}
+async function parseEpub() { throw new Error("EPUB parsing from sources is not supported in ShinYomi yet"); }
+async function parseEpubChapter() { throw new Error("EPUB parsing from sources is not supported in ShinYomi yet"); }
+${EXTRACTORS.map((n) => `async function ${n}() { throw new Error("The ${n.replace('Extractor', '')} video host helper is not available in ShinYomi yet"); }`).join('\n')}
 `
 
 const LNREADER_SETUP = `
@@ -164,7 +164,7 @@ function require(name) {
     case "@libs/filterInputs": return __filterInputs;
     case "@libs/defaultCover": return { defaultCover: "https://raw.githubusercontent.com/LNReader/lnreader-plugins/refs/heads/master/public/static/coverNotAvailable.webp" };
     case "@libs/storage": return __storage;
-    default: __h.log("require(" + name + ") is not available in Shinkai"); return {};
+    default: __h.log("require(" + name + ") is not available in ShinYomi"); return {};
   }
 }
 `

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds Shinkai (release) and runs it.   usage: ./run.sh [command] [options]     (default command: open)
+# Builds ShinYomi (release) and runs it.   usage: ./run.sh [command] [options]     (default command: open)
 #   ./run.sh                    start the server if needed and open the app window (Chromium-based browser)
 #   ./run.sh serve              headless server only
 #   ./run.sh install --autostart   install as a desktop app (see README)
@@ -12,6 +12,6 @@ if command -v npm >/dev/null && [ ! -d extjs/node_modules ]; then (cd extjs && n
 command -v node >/dev/null || echo "note: Node.js 18+ is not installed; Mangayomi/LNReader sources will be unavailable (Aniyomi/Mihon still work)"
 export MALLOC_ARENA_MAX=2
 cargo build --release -q
-export SHINKAI_RENDERER="$PWD/renderer" SHINKAI_EXTJS="$PWD/extjs"
+export SHINYOMI_RENDERER="$PWD/renderer" SHINYOMI_EXTJS="$PWD/extjs"
 if [ $# -eq 0 ]; then set -- open; fi
-exec ./target/release/shinkai "$@"
+exec ./target/release/shinyomi "$@"

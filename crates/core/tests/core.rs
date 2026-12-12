@@ -1,6 +1,6 @@
-use shinkai_core::anilist::similarity;
-use shinkai_core::scanner::{parse_chapter, parse_episode};
-use shinkai_core::util::{b64, natural_cmp, unb64, deep_merge};
+use shinyomi_core::anilist::similarity;
+use shinyomi_core::scanner::{parse_chapter, parse_episode};
+use shinyomi_core::util::{b64, natural_cmp, unb64, deep_merge};
 use serde_json::json;
 
 #[test]

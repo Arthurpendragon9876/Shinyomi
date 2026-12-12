@@ -23,7 +23,7 @@ pub fn pkce() -> (String, String) {
 }
 
 fn page(ok: bool) -> String {
-    format!("<!doctype html><meta charset=utf-8><title>Shinkai</title><body style=\"font:16px system-ui;background:#111;color:#eee;display:grid;place-items:center;height:100vh;margin:0\"><div style=\"text-align:center\"><h2>{}</h2><p>{}</p></div>",
+    format!("<!doctype html><meta charset=utf-8><title>ShinYomi</title><body style=\"font:16px system-ui;background:#111;color:#eee;display:grid;place-items:center;height:100vh;margin:0\"><div style=\"text-align:center\"><h2>{}</h2><p>{}</p></div>",
         if ok { "Signed in" } else { "Sign-in failed" }, if ok { "You can close this tab and go back to the app." } else { "Go back to the app and try again." })
 }
 

@@ -1,5 +1,5 @@
 /* Shinkai startup screen: a terminal-style boot. Always dark (like the Android splash), plays once per launch, any key/click skips it. */
-@font-face { font-family: 'DejaVu Sans Mono'; src: url('../assets/fonts/DejaVuSansMono.ttf') format('truetype'); font-display: block; }
+@font-face { font-family: 'DejaVu Sans Mono'; src: url('assets/fonts/DejaVuSansMono.ttf') format('truetype'); font-display: block; }
 #splash { position: fixed; inset: 0; z-index: 2147483000; background: #0d0e11; color: #fff; display: grid; place-items: center; overflow: hidden;
   font-family: 'DejaVu Sans Mono', ui-monospace, 'Liberation Mono', monospace; cursor: default; }
 #splash.out { opacity: 0; transition: opacity .35s ease; pointer-events: none; }
@@ -7,7 +7,7 @@ html[data-splash='off'] #splash { display: none; }
 @media (prefers-reduced-motion: reduce) { #splash { display: none; } }
 
 .sp-center { display: grid; justify-items: center; gap: 30px; transform: translateY(-14px); }
-.sp-logo { width: 214px; height: auto; display: block; clip-path: inset(0 0 100% 0); animation: sp-reveal .85s steps(18, end) .25s forwards; }
+.sp-logo { width: 214px; height: auto; display: block; opacity: 1; clip-path: inset(0 0 100% 0); animation: sp-reveal .85s steps(18, end) .25s forwards; }
 @keyframes sp-reveal { to { clip-path: inset(0 0 0 0); } }
 
 /* wordmark: letters are typed one by one; the I is a torii gate, like the gate that replaces a letter in the Android wordmark */

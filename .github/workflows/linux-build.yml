@@ -25,7 +25,7 @@ jobs:
       - name: Pack
         run: |
           mkdir -p dist/shinyomi
-          cp target/release/shinkai dist/shinyomi/
+          cp target/release/shinyomi dist/shinyomi/
           cp -r renderer extjs packaging build dist/shinyomi/
           cp LICENSE README.md THIRD_PARTY_NOTICES.md dist/shinyomi/
           tar -C dist -czf shinyomi-linux-x64.tar.gz shinyomi

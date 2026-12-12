@@ -1,0 +1,16 @@
+/* Built-in fonts (latin subset), from Fontsource. Each family is loaded only when the page uses it. See each folder's LICENSE. */
+@font-face { font-family: 'Inter Variable'; font-style: normal; font-display: swap; font-weight: 100 900; src: url('inter/inter-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Nunito Variable'; font-style: normal; font-display: swap; font-weight: 100 900; src: url('nunito/nunito-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Lexend Variable'; font-style: normal; font-display: swap; font-weight: 100 900; src: url('lexend/lexend-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Outfit Variable'; font-style: normal; font-display: swap; font-weight: 100 900; src: url('outfit/outfit-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Manrope Variable'; font-style: normal; font-display: swap; font-weight: 100 900; src: url('manrope/manrope-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Poppins'; font-style: normal; font-display: swap; font-weight: 400; src: url('poppins/poppins-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Poppins'; font-style: normal; font-display: swap; font-weight: 500; src: url('poppins/poppins-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Poppins'; font-style: normal; font-display: swap; font-weight: 600; src: url('poppins/poppins-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Poppins'; font-style: normal; font-display: swap; font-weight: 700; src: url('poppins/poppins-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Merriweather Variable'; font-style: normal; font-display: swap; font-weight: 100 900; src: url('merriweather/merriweather-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono Variable'; font-style: normal; font-display: swap; font-weight: 100 900; src: url('jetbrains-mono/jetbrains-mono-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Atkinson Hyperlegible'; font-style: normal; font-display: swap; font-weight: 400; src: url('atkinson/atkinson-hyperlegible-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Atkinson Hyperlegible'; font-style: normal; font-display: swap; font-weight: 700; src: url('atkinson/atkinson-hyperlegible-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'OpenDyslexic'; font-style: normal; font-display: swap; font-weight: 400; src: url('opendyslexic/opendyslexic-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'OpenDyslexic'; font-style: normal; font-display: swap; font-weight: 700; src: url('opendyslexic/opendyslexic-latin-700-normal.woff2') format('woff2'); }

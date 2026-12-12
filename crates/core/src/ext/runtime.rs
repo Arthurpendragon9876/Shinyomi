@@ -97,7 +97,7 @@ impl Runtime {
         self.bridge_file().exists().then(|| self.bridge_file())
     }
 
-    fn agent(&self) -> ureq::Agent { ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(15)).timeout_read(Duration::from_secs(20)).user_agent("Shinkai").build() }
+    fn agent(&self) -> ureq::Agent { ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(15)).timeout_read(Duration::from_secs(20)).user_agent("ShinYomi").build() }
 
     /// Single-stream download with progress; the half-written file is removed on failure.
     fn download(&self, url: &str, dest: &Path, label: &str) -> Res<String> {
@@ -134,7 +134,7 @@ impl Runtime {
 
     /// The "latest" page redirects to /releases/tag/<tag>, which needs no API key or rate limit.
     fn latest_tag(&self) -> Option<String> {
-        let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(10)).user_agent("Shinkai").build();
+        let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(10)).user_agent("ShinYomi").build();
         let r = agent.get(BRIDGE_REPO).call().ok()?;
         let loc = r.header("location")?.to_string();
         let tag = loc.split("/releases/tag/").nth(1)?.split(['?', '#']).next()?.to_string();

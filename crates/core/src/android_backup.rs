@@ -1,5 +1,5 @@
-//! Reads a DeepSync/Yugen (Android) backup `*.bk.zip` (Kototoro and Usagi share the layout) and converts the shareable parts to Shinkai's
-//! backup shape. Android keys titles by source+URL, Shinkai by AniList id. A title comes across one of two ways: through its AniList scrobbler
+//! Reads a DeepSync/Yugen (Android) backup `*.bk.zip` (Kototoro and Usagi share the layout) and converts the shareable parts to ShinYomi's
+//! backup shape. Android keys titles by source+URL, ShinYomi by AniList id. A title comes across one of two ways: through its AniList scrobbler
 //! link (id 2), or, when it has none, as a source title the desktop can open itself (Mihon / Aniyomi / LNReader sources, the same ones sync maps).
 //! Only titles whose source does not exist here (Kotatsu's built-in parsers, Mangayomi, local files) and that have no AniList link are reported in
 //! `unmatched`, with the source named; nothing is guessed.
@@ -36,13 +36,13 @@ pub fn read_backup(zip: &Zip) -> Res<Backup> {
     let foreign = index.as_ref().and_then(|i| i["app_id"].as_str()).and_then(|id| FOREIGN.iter().find(|(k, _)| *k == id)).map(|(_, v)| v.to_string());
     let index = match index { Some(i) if !i["format_version"].is_null() || foreign.is_some() => i, _ => return Err(ApiError::new("Not an Android DeepSync, Kototoro or Usagi backup (no index entry)")) };
     if index["format_version"].as_i64().unwrap_or(0) > SUPPORTED_FORMAT {
-        return Err(ApiError::new(format!("Backup format {} is newer than this Shinkai understands", index["format_version"])));
+        return Err(ApiError::new(format!("Backup format {} is newer than this ShinYomi understands", index["format_version"])));
     }
     Ok(Backup { app: foreign.unwrap_or_else(|| "DeepSync".into()), categories: read_section(zip, "categories")?, favourites: read_section(zip, "favourites")?,
         history: read_section(zip, "history")?, scrobbling: read_section(zip, "scrobbling")? })
 }
 
-pub fn to_shinkai(b: &Backup) -> Converted {
+pub fn to_shinyomi(b: &Backup) -> Converted {
     let mut anilist: Vec<(Value, i64, &'static str)> = Vec::new(); // android manga id -> (AniList id, mode)
     for sc in &b.scrobbling {
         let tid = sc["target_id"].as_i64().unwrap_or(0);
@@ -68,7 +68,7 @@ pub fn to_shinkai(b: &Backup) -> Converted {
         let id = crate::sync::bridge::src_id(&sid, &url, manga["title"].as_str().unwrap_or(""), manga["cover_url"].as_str().unwrap_or(""));
         Some(Target { key: format!("{mode}:{id}"), mode, id: json!(id), link: None, source_only: true })
     };
-    let why = |manga: &Value| json!({ "title": manga["title"], "source": manga["source"], "where": "", "reason": "its source does not exist in Shinkai and it is not tracked with AniList" });
+    let why = |manga: &Value| json!({ "title": manga["title"], "source": manga["source"], "where": "", "reason": "its source does not exist in ShinYomi and it is not tracked with AniList" });
     let mut cats: Vec<&Value> = b.categories.iter().collect();
     cats.sort_by_key(|c| c["sort_key"].as_i64().unwrap_or(0));
     let categories: Vec<Value> = cats.iter().map(|c| { let mut o = json!({ "id": cat_uid(c), "name": c["title"] }); if let Some(t) = tag_of(c["media_tag"].as_str()) { o["tag"] = json!(t); } o }).collect();
@@ -117,5 +117,5 @@ pub fn to_shinkai(b: &Backup) -> Converted {
         links: Value::Object(links),
     }
 }
-pub fn convert_bytes(bytes: Vec<u8>) -> Res<Converted> { Ok(to_shinkai(&read_backup(&Zip::from_bytes(bytes)?)?)) }
-pub fn convert_file(path: &str) -> Res<Converted> { Ok(to_shinkai(&read_backup(&Zip::open(path)?)?)) }
+pub fn convert_bytes(bytes: Vec<u8>) -> Res<Converted> { Ok(to_shinyomi(&read_backup(&Zip::from_bytes(bytes)?)?)) }
+pub fn convert_file(path: &str) -> Res<Converted> { Ok(to_shinyomi(&read_backup(&Zip::open(path)?)?)) }

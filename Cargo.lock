@@ -596,18 +596,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "shinkai"
+name = "shinyomi"
 version = "0.5.0"
 dependencies = [
  "ring",
  "serde",
  "serde_json",
- "shinkai-core",
+ "shinyomi-core",
  "tiny_http",
 ]
 
 [[package]]
-name = "shinkai-core"
+name = "shinyomi-core"
 version = "0.4.15"
 dependencies = [
  "base64 0.21.7",

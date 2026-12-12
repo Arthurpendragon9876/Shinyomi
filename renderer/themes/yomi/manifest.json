@@ -1,0 +1,14 @@
+{
+  "id": "yomi",
+  "name": "Yomi",
+  "version": "1.0.0",
+  "author": "ShinYomi",
+  "license": "GPL-3.0-only",
+  "description": "Windows 11 (Fluent) look: an expanding navigation pane with an accent bar, 4 px controls, titles under the covers, Segoe UI, and a ring-spinner splash.",
+  "appName": "Yomi",
+  "skin": "skin.css",
+  "icon": "assets/icon.png",
+  "logo": "assets/logo-mark.png",
+  "splash": { "css": "splash.css", "html": "splash.html", "minMs": 2300, "holdMs": 380, "removeMs": 850 },
+  "layout": { "nav": "pane", "poster": "below" }
+}

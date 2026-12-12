@@ -100,13 +100,14 @@ fn random_hex(n: usize) -> String {
     out
 }
 
-/// `$XDG_CONFIG_HOME/Shinkai`, unless an older install still keeps its data in `.../DeepSync`.
+/// `$XDG_CONFIG_HOME/ShinYomi`, unless an older install still keeps its data in `.../Shinkai` or `.../DeepSync`.
 pub fn default_data_dir() -> PathBuf {
     let base = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"))).unwrap_or_else(|| PathBuf::from("."));
     let has = |d: &Path| d.join("settings.json").exists();
-    let (legacy, current) = (base.join("DeepSync"), base.join("Shinkai"));
-    if has(&legacy) && !has(&current) { legacy } else { current }
+    // newest name first: ShinYomi, then the Shinkai build's folder, then the original DeepSync one. An existing folder is used where it is (never moved).
+    let current = base.join("ShinYomi");
+    [current.clone(), base.join("Shinkai"), base.join("DeepSync")].into_iter().find(|d| has(d)).unwrap_or(current)
 }
 
 impl Store {

@@ -12,7 +12,7 @@ impl MangaDex {
     pub const ID: &'static str = "mangadex";
     pub const NAME: &'static str = "MangaDex";
     pub fn new(store: Arc<Store>) -> Self {
-        Self { store, agent: ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).user_agent("Shinkai").build(), base: API.to_string() }
+        Self { store, agent: ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).user_agent("ShinYomi").build(), base: API.to_string() }
     }
     pub fn with_base(mut self, url: &str) -> Self { self.base = url.trim_end_matches('/').to_string(); self }
 

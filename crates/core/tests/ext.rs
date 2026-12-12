@@ -1,7 +1,7 @@
 //! Extension layer: repo index parsing (JSON + protobuf + gzip), matcher, and a full install/browse round trip against a fake bridge.
 mod common;
 use serde_json::{json, Value};
-use shinkai_core::ext::{cmp_version, matcher, normalise_repo_url, parse_index, pb, Index};
+use shinyomi_core::ext::{cmp_version, matcher, normalise_repo_url, parse_index, pb, Index};
 use std::io::Write;
 
 fn list(i: Index) -> Vec<Value> { match i { Index::List(l) => l, Index::Follow(f) => panic!("follow {f}") } }

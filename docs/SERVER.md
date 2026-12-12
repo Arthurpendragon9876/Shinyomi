@@ -1,31 +1,33 @@
 # Server, launcher and installer reference
 
-Rust rewrite of the Shinkai desktop app's backend (the Electron *main process*). The existing UI in `renderer/` is reused unchanged.
-Shinkai is now a **server** plus a thin launcher. Nothing is bundled or embedded: the UI is shown by the Chromium-based browser you already have
-(same engine, codecs and `<video>` + hls.js as the Electron build). Linux only. `shinkai open` has two window types (Settings > Server > Window type,
-or `shinkai config set windowMode native|browser`):
+The binary and data folder are called `shinyomi`. Back to the [README](../README.md).
+
+Rust rewrite of the desktop app's backend (the former Electron *main process*). The UI in `renderer/` is the original Shinkai/Yomi UI, now skinnable with [theme packs](THEME-PACKS.md).
+ShinYomi is a **server** plus a thin launcher. Nothing is bundled or embedded: the UI is shown by the Chromium-based browser you already have
+(same engine, codecs and `<video>` + hls.js as the Electron build). Linux only. `shinyomi open` has two window types (Settings > Server > Window type,
+or `shinyomi config set windowMode native|browser`):
 
 * **App window** (default): the browser in `--app=` mode with its own profile and app id. No tabs, no address bar. On a Wayland session it is started with
-  `--ozone-platform=wayland`, so it is a real Wayland client (not XWayland) and the compositor matches it to `shinkai.desktop`.
+  `--ozone-platform=wayland`, so it is a real Wayland client (not XWayland) and the compositor matches it to `shinyomi.desktop`.
 * **Normal browser tab**: opens the address in your default browser.
 
     ./run.sh                  # build, start the server if needed, open the app window
     ./run.sh serve            # headless server (what the systemd service runs)
     ./run.sh install --autostart   # install as a desktop app, see below
-    shinkai help              # all commands
+    shinyomi help              # all commands
 
 Requirements: Rust, and a Chromium-based browser for the app window (brave, chromium, google-chrome, vivaldi, edge; it needs H.264/AAC for most
-streams). Without one, `shinkai open` falls back to your default browser. Firefox cannot do app windows, so it is only used for the "normal browser tab" type.
+streams). Without one, `shinyomi open` falls back to your default browser. Firefox cannot do app windows, so it is only used for the "normal browser tab" type.
 
 ## Server
-`shinkai serve` listens on `127.0.0.1:7802` by default (port, address and everything below live in `server.json` in the data folder, which is
+`shinyomi serve` listens on `127.0.0.1:7802` by default (port, address and everything below live in `server.json` in the data folder, which is
 machine-specific and never synced or backed up). Change it in **Settings > Server**, or with the CLI:
 
-    shinkai passwd                         # set the server password
-    shinkai config set host lan            # listen on all interfaces (needs a password); `local` goes back to this computer only
-    shinkai config set port 7802
-    shinkai config set allowedHosts shinkai.example.com   # extra host names (reverse proxy / own domain)
-    shinkai status
+    shinyomi passwd                         # set the server password
+    shinyomi config set host lan            # listen on all interfaces (needs a password); `local` goes back to this computer only
+    shinyomi config set port 7802
+    shinyomi config set allowedHosts shinyomi.example.com   # extra host names (reverse proxy / own domain)
+    shinyomi status
 
 ### LAN / other devices
 With the address set to LAN, phones, tablets and other computers open `http://<server-ip>:7802/`, get a login page, and use the full UI with the
@@ -44,23 +46,23 @@ in-browser player. Rules the server enforces:
 ### Using someone else's server (or your own elsewhere)
 Settings > Server > Servers, or:
 
-    shinkai remote add nas http://192.168.1.20:7802/
-    shinkai remote default nas       # `shinkai open` now opens the NAS; `local` switches back
-    shinkai open --server nas
-    shinkai install --client nas     # launcher entry only, no local service
+    shinyomi remote add nas http://192.168.1.20:7802/
+    shinyomi remote default nas       # `shinyomi open` now opens the NAS; `local` switches back
+    shinyomi open --server nas
+    shinyomi install --client nas     # launcher entry only, no local service
 
 Each server gets its own browser profile, so its login cookie is kept separately.
 
 ## Install as an app
-    shinkai install [--native | --browser] [--autostart] [--lan] [--linger]
+    shinyomi install [--native | --browser] [--autostart] [--lan] [--linger]
 
 `--native` (default) makes the launcher open the app window, `--browser` a normal browser tab (saved as `windowMode` in `server.json`;
-Settings > Server > Window type changes it later). Copies the program to `~/.local/bin`, the UI and extension host to `~/.local/share/shinkai`, writes a `systemd --user` service
-(`shinkai.service`, restarted on failure) and `~/.local/share/applications/shinkai.desktop` (icon + `Exec=shinkai open`, `StartupWMClass=shinkai`, so it pins to a dock or panel and the app window groups under it). `--autostart` starts the server at login; without it the launcher starts it on demand. `--linger` keeps it running while logged out.
-`--lan` sets the LAN address (after `shinkai passwd`) and implies autostart. Without systemd, the launcher starts the server itself and
-autostart uses `~/.config/autostart`. `shinkai uninstall` removes all of it and leaves your data alone.
+Settings > Server > Window type changes it later). Copies the program to `~/.local/bin`, the UI and extension host to `~/.local/share/shinyomi`, writes a `systemd --user` service
+(`shinyomi.service`, restarted on failure) and `~/.local/share/applications/shinyomi.desktop` (icon + `Exec=shinyomi open`, `StartupWMClass=shinyomi`, so it pins to a dock or panel and the app window groups under it). `--autostart` starts the server at login; without it the launcher starts it on demand. `--linger` keeps it running while logged out.
+`--lan` sets the LAN address (after `shinyomi passwd`) and implies autostart. Without systemd, the launcher starts the server itself and
+autostart uses `~/.config/autostart`. `shinyomi uninstall` removes all of it and leaves your data alone.
 
-`shinkai open` gives the browser window its own profile (`--user-data-dir`), which is what makes it a separate window process; without that,
+`shinyomi open` gives the browser window its own profile (`--user-data-dir`), which is what makes it a separate window process; without that,
 `--app=` is handed to an already-running browser and exits immediately.
 
 ## Ported
@@ -81,8 +83,8 @@ Machine-specific settings (`player.mpvPath`, `player.volumeScope`, `extensions.j
 Public ids for Dropbox/OneDrive/GitHub are entered in Settings > Cloud sync or come from `DEEPSYNC_DROPBOX_APP_KEY`,
 `DEEPSYNC_ONEDRIVE_CLIENT_ID`, `DEEPSYNC_GITHUB_CLIENT_ID`.
 
-**Android bridge (Yugen <-> Shinkai):** with the same cloud account on both, favourites, categories (with their type), history and AniList links
-now travel both ways. Shinkai reads Yugen's schema-3 replicas (plain or gzip) and writes its own Android-format file next to its native one
+**Android bridge (Yugen <-> ShinYomi):** with the same cloud account on both, favourites, categories (with their type), history and AniList links
+now travel both ways. ShinYomi reads Yugen's schema-3 replicas (plain or gzip) and writes its own Android-format file next to its native one
 (`replica_<device>-android.json[.gz]`; GitHub: `replicas/`, where Yugen looks). Titles meet through Yugen's id (`"<SOURCE>|manga|<url>".hashCode()`):
 a desktop title linked to an Aniyomi/Mihon/LNReader source is an Android source title, and an Android title with an AniList link is an AniList title.
 Not shared: Mangayomi sources (no Android equivalent), AniList titles with no source link, and Android titles from Kotatsu's built-in parsers that have
@@ -100,7 +102,7 @@ Nothing from the Electron main process is left.
 - Mangayomi / LNReader: Node.js 18+; `run.sh` runs `npm install` once inside `extjs/`.
 
 ## Layout
-`crates/core` the backend library (+ tests), `crates/app` the server, launcher and installer, `renderer/` the unchanged UI, `extjs/` the JS extension engine.
+`crates/core` the backend library (+ tests), `crates/app` the server, launcher and installer, `renderer/` the UI (built-in packs in `renderer/themes/`), `examples/` a sample theme pack, `extjs/` the JS extension engine.
 Run tests: `cargo test`.
 
 ## Security notes

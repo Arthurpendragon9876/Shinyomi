@@ -1,4 +1,4 @@
-import { h, icon, S, api, go, onLeave, titleOf, coverOf, bannerOf, modeOf, unit, totalOf, pretty, menu, switchEl, segmented, saveSettings, currentPath, toast } from './core.js'
+import { h, icon, pack, S, api, go, onLeave, titleOf, coverOf, bannerOf, modeOf, unit, totalOf, pretty, menu, switchEl, segmented, saveSettings, currentPath, toast } from './core.js'
 
 import { openMedia, openPrefsSheet } from './metadata.js'
 export const mediaLink = (m) => `/media/${modeOf(m)}/${m.id}`
@@ -8,15 +8,17 @@ export function posterCard(m, { entry, sub, onclick } = {}) {
   const total = totalOf(m)
   const pct = entry && total ? Math.min(100, (entry.progress / total) * 100) : entry?.progress ? 8 : 0
   const meta = [pretty(m.format), m.seasonYear || m.startDate?.year].filter(Boolean).join(' · ')
-  // Same card as the Android grid: the title sits on a bottom scrim inside the cover; a line below only when the caller gives one.
-  return h('div', { class: 'poster', title: meta, onclick: onclick || (() => openMedia(m)) },
+  // Two layouts, chosen by the theme pack: the title sits on a scrim inside the cover ("overlay", like the Android grid), or under it with a details line ("below").
+  const below = pack.poster === 'below'
+  return h('div', { class: 'poster', title: below ? null : meta, onclick: onclick || (() => openMedia(m)) },
     h('div', { class: 'cover' },
       entry && h('div', { class: 'pbar' }, h('b', { style: { width: pct + '%' } })),
       h('img', { src: coverOf(m), alt: '', loading: 'lazy', draggable: false }),
       m.averageScore ? h('div', { class: 'score' }, icon('star', 12), (m.averageScore / 10).toFixed(1)) : null,
       entry ? h('div', { class: 'tag' }, `${entry.progress}${total ? ' / ' + total : ''}`) : m.nextAiringEpisode ? h('div', { class: 'tag' }, 'Ep ' + m.nextAiringEpisode.episode) : null,
-      h('div', { class: 'name' }, titleOf(m))),
-    sub ? h('div', { class: 'sub' }, sub) : null)
+      below ? null : h('div', { class: 'name' }, titleOf(m))),
+    below ? h('div', { class: 'name' }, titleOf(m)) : null,
+    below ? h('div', { class: 'sub' }, sub ?? meta) : sub ? h('div', { class: 'sub' }, sub) : null)
 }
 
 // "Continue" card: next episode/chapter for a tracked title. Every card uses the same layout (poster on the left, text on
@@ -173,11 +175,20 @@ export function buildSidebar() {
     if (extra.badge) b.append(h('span', { class: 'badge', id: extra.badge }, ''))
     return b
   }
+  // "pane" layout: a compact icon rail that the menu button expands to show labels (remembered per device).
+  let burger = null
+  if (pack.nav === 'pane') {
+    const setOpen = (on) => { document.body.classList.toggle('nav-open', on); try { localStorage.setItem('ds.navOpen', on ? '1' : '0') } catch {} }
+    try { document.body.classList.toggle('nav-open', localStorage.getItem('ds.navOpen') === '1') } catch {}
+    burger = nav('menu', 'Menu', null, { onclick: () => setOpen(!document.body.classList.contains('nav-open')) })
+    burger.classList.add('burger')
+  }
   const incog = nav('eyeoff', 'Incognito', null, { onclick: async () => { await saveSettings({ incognito: !S.settings.incognito }); sync(); toast(S.settings.incognito ? 'Incognito on — progress is not saved or synced' : 'Incognito off') } })
   const avatar = h('div', { class: 'avatar', title: 'Account', onclick: (e) => accountMenu(e.currentTarget) })
 
-  side.replaceChildren(
-    h('img', { class: 'logo', src: 'assets/icon.png', alt: 'Shinkai preferences', title: 'Shinkai preferences', role: 'button', onclick: () => openPrefsSheet() }),
+  side.replaceChildren(...[
+    pack.nav === 'pane' ? burger : null,
+    h('img', { class: 'logo', src: pack.icon, alt: pack.name + ' preferences', title: pack.name + ' preferences', role: 'button', onclick: () => openPrefsSheet() }),
     nav('home', 'Home', '/'),
     nav('calendar', 'Schedule', '/schedule', { badge: 'sched-badge' }),
     nav('list', 'My lists', '/lists'),
@@ -195,7 +206,7 @@ export function buildSidebar() {
     nav('puzzle', 'Extensions', '/extensions'),
     incog,
     nav('gear', 'Settings', '/settings'),
-    avatar)
+    avatar].filter(Boolean))
 
   function sync() {
     const p = currentPath()

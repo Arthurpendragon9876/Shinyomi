@@ -33,7 +33,7 @@ pub struct AniList { store: Arc<Store>, agent: ureq::Agent, endpoint: String }
 
 impl AniList {
     pub fn new(store: Arc<Store>) -> Self {
-        Self { store, agent: ureq::AgentBuilder::new().timeout(Duration::from_secs(12)).user_agent("Shinkai").build(), endpoint: ENDPOINT.to_string() }
+        Self { store, agent: ureq::AgentBuilder::new().timeout(Duration::from_secs(12)).user_agent("ShinYomi").build(), endpoint: ENDPOINT.to_string() }
     }
     /// Point the client somewhere else (tests run a local mock server).
     pub fn with_endpoint(mut self, url: &str) -> Self { self.endpoint = url.to_string(); self }

@@ -2,7 +2,7 @@
 // info shown for a title opened from a source; "Source catalogue" swaps Home to what the installed sources list; "Covers & info from tracker"
 // decides whether a title opened from a source shows the tracker's page or the source's. The same sheets as Yugen: Preferences,
 // Metadata and Library filters.
-import { h, icon, S, api, data, go, sheet, toast, saveSettings, switchEl, norm, modeOf } from './core.js'
+import { h, icon, pack, S, api, data, go, sheet, toast, saveSettings, switchEl, norm, modeOf } from './core.js'
 import { installedSources, srcLabel } from './ext-ui.js'
 import { srcId, openSourceTitle } from './srcmedia.js'
 
@@ -183,5 +183,5 @@ export async function openPrefsSheet() {
       h('button', { class: 'btn', onclick: () => { close(); go('/library') } }, icon('library', 18), 'Local library'),
       h('button', { class: 'btn', onclick: async () => { close(); await api('cache:clear'); refreshHome() } }, icon('sync', 18), 'Refresh'),
       h('button', { class: 'btn', onclick: () => { close(); go('/settings') } }, icon('gear', 18), 'Settings')))
-  close = sheet({ title: 'Shinkai preferences', body, side: 'center' })
+  close = sheet({ title: pack.name + ' preferences', body, side: 'center' })
 }

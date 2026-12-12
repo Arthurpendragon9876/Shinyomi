@@ -59,7 +59,7 @@ pub fn build_replica(st: &Inner) -> Value {
 
 pub fn parse_replica(text: &str) -> Res<Value> {
     let r: Value = serde_json::from_str(text).map_err(|e| ApiError::new(e.to_string()))?;
-    if r["app"].as_str() != Some(APP) { return Err(ApiError::new("Not a Shinkai/Yomi replica")); }
+    if r["app"].as_str() != Some(APP) { return Err(ApiError::new("Not a ShinYomi/Yomi replica")); }
     if r["schema"].as_i64().unwrap_or(0) > SCHEMA { return Err(ApiError::new("A newer app version wrote this replica; update this app")); }
     Ok(r)
 }

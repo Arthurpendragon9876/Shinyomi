@@ -4,15 +4,16 @@
 //! * Host header must be an IP address, `localhost`, this machine's name or a configured allowed host (stops DNS rebinding).
 //! * This computer (loopback, not via a reverse proxy) needs no password unless `localNeedsPassword` is set.
 //! * Everyone else needs the password: login page, HttpOnly SameSite=Strict session cookie, throttled after repeated failures.
-//! * `/rpc` additionally needs the session's CSRF token (sent by the page's own script) as `X-Shinkai-Token`.
+//! * `/rpc` additionally needs the session's CSRF token (sent by the page's own script) as `X-ShinYomi-Token`.
 //! * Actions that act on the server machine (folder dialogs, extension install, library paths, mpv ...) are refused for other devices
 //!   unless `remoteAdmin` is on.
 use crate::{auth, config, config::ServerConfig, install, launcher};
 use serde_json::{json, Value};
-use shinkai_core::api::{Api, ApiConfig, Dialogs};
-use shinkai_core::serve::{self, Response as R};
-use shinkai_core::store::{default_data_dir, Store};
-use shinkai_core::util::{b64, decode_uri, encode_uri_component, mime, unb64};
+use shinyomi_core::api::{Api, ApiConfig, Dialogs};
+use shinyomi_core::serve::{self, Response as R};
+use shinyomi_core::store::{default_data_dir, Store};
+use shinyomi_core::themes;
+use shinyomi_core::util::{b64, decode_uri, encode_uri_component, mime, unb64};
 use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
@@ -48,15 +49,15 @@ fn find_dir(env: &str, marker: &str, name: &str) -> Option<PathBuf> {
     if let Some(p) = std::env::var_os(env) { c.push(p.into()); }
     if let Ok(exe) = std::env::current_exe() {
         for up in exe.ancestors().skip(1).take(5) { c.push(up.join(name)); }
-        if let Some(d) = exe.parent() { c.push(d.join(format!("../share/shinkai/{name}"))); }
+        if let Some(d) = exe.parent() { c.push(d.join(format!("../share/shinyomi/{name}"))); }
     }
-    if let Some(h) = std::env::var_os("HOME") { c.push(PathBuf::from(h).join(format!(".local/share/shinkai/{name}"))); }
+    if let Some(h) = std::env::var_os("HOME") { c.push(PathBuf::from(h).join(format!(".local/share/shinyomi/{name}"))); }
     c.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../{name}"))); // dev builds run from the source tree
     c.push(name.into());
     c.into_iter().find(|p| p.join(marker).exists())
 }
-pub fn renderer_dir() -> Option<PathBuf> { find_dir("SHINKAI_RENDERER", "index.html", "renderer") }
-pub fn extjs_dir() -> Option<PathBuf> { find_dir("SHINKAI_EXTJS", "node-host.js", "extjs") }
+pub fn renderer_dir() -> Option<PathBuf> { find_dir("SHINYOMI_RENDERER", "index.html", "renderer") }
+pub fn extjs_dir() -> Option<PathBuf> { find_dir("SHINYOMI_EXTJS", "node-host.js", "extjs") }
 
 fn qs(url: &str, key: &str) -> Option<String> {
     url.split_once('?')?.1.split('&').filter_map(|kv| kv.split_once('=')).find(|(k, _)| *k == key).map(|(_, v)| decode_uri(&v.replace('+', "%20")))
@@ -119,13 +120,13 @@ struct Who { local: bool, authed: bool, csrf: String, session: Option<String>, i
 fn ok(v: Value) -> Value { json!({ "ok": true, "value": v }) }
 fn err(m: &str) -> Value { json!({ "ok": false, "error": { "message": m } }) }
 
-const LOGIN_PAGE: &str = r#"<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Shinkai</title>
+const LOGIN_PAGE: &str = r#"<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ShinYomi</title>
 <style>:root{color-scheme:dark light}body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px system-ui,sans-serif;background:#0f1115;color:#e8eaf0}
 form{width:min(340px,86vw);display:grid;gap:14px;padding:28px;border-radius:18px;background:#181b22;box-shadow:0 10px 40px #0006}
 h1{margin:0;font-size:22px}input,button{font:inherit;padding:11px 14px;border-radius:10px;border:1px solid #2c313c;background:#0f1115;color:inherit}
 button{background:#a6c8ff;color:#0c1626;border:0;font-weight:600;cursor:pointer}.e{color:#ff8a8a;font-size:14px;min-height:1em}
 @media(prefers-color-scheme:light){body{background:#f2f3f7;color:#16181d}form{background:#fff}input{background:#f7f8fb;border-color:#d5d8e0}}</style>
-<form method=post action=/login><h1>Shinkai</h1><input type=password name=password placeholder=Password autofocus autocomplete=current-password required><div class=e>%ERR%</div><button>Sign in</button></form>"#;
+<form method=post action=/login><h1>ShinYomi</h1><input type=password name=password placeholder=Password autofocus autocomplete=current-password required><div class=e>%ERR%</div><button>Sign in</button></form>"#;
 
 impl Ctx {
     fn who(&self, req: &Request) -> Who {
@@ -148,7 +149,61 @@ impl Ctx {
     fn admin(&self, who: &Who) -> bool { who.local || self.cfg.read().map(|c| c.remote_admin).unwrap_or(false) }
 
     fn shim(&self, csrf: &str) -> String {
-        format!("window.deepsync = {{ platform: 'linux', mediaBase: '/media', zipBase: '/zip', win: {{ action(a) {{ if (a === 'relaunch') return location.reload(); if (a === 'fullscreen') {{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen() }} else if (a === 'close') window.close() }}, onState() {{}} }},\n  async call(ch, args) {{ const r = await fetch('/rpc', {{ method: 'POST', headers: {{ 'X-Shinkai-Token': '{csrf}' }}, body: JSON.stringify({{ ch, args }}) }}); if (r.status === 401) {{ location.href = '/login'; return {{ ok: false, error: {{ message: 'Signed out' }} }} }} return r.json() }} }}")
+        format!("window.deepsync = {{ platform: 'linux', mediaBase: '/media', zipBase: '/zip', win: {{ action(a) {{ if (a === 'relaunch') return location.reload(); if (a === 'fullscreen') {{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen() }} else if (a === 'close') window.close() }}, onState() {{}} }},\n  async call(ch, args) {{ const r = await fetch('/rpc', {{ method: 'POST', headers: {{ 'X-ShinYomi-Token': '{csrf}' }}, body: JSON.stringify({{ ch, args }}) }}); if (r.status === 401) {{ location.href = '/login'; return {{ ok: false, error: {{ message: 'Signed out' }} }} }} return r.json() }} }}")
+    }
+
+    /// The theme pack for one request: the device's own choice (cookie), else the server's default, else the Shinkai look.
+    fn pack_for(&self, cookie: Option<&str>) -> Option<themes::Pack> {
+        let def = self.cfg.read().unwrap_or_else(|e| e.into_inner()).theme_pack.clone();
+        let all = themes::list(Some(&self.root), &self.dir);
+        [cookie.unwrap_or(""), def.as_str(), themes::DEFAULT_PACK].iter().find_map(|id| all.iter().find(|p| p.m.id == *id).cloned()).or_else(|| all.into_iter().next())
+    }
+
+    fn index_page(&self, template: &str, cookie: Option<&str>) -> String {
+        let shim = template.replace("<!--SHIM-->", "<script src=\"/__shim.js\"></script>");
+        match self.pack_for(cookie) {
+            Some(p) => themes::render_index(&shim, &p, "<link rel=\"stylesheet\" href=\"css/splash-base.css\">\n  <link rel=\"stylesheet\" href=\"css/theme.css\">\n  <link rel=\"stylesheet\" href=\"css/app.css\">"),
+            None => shim.replace("<!--PACK_ATTRS-->", "").replace("<!--PACK_TITLE-->", "ShinYomi").replace("<!--PACK_SPLASH-->", "").replace("<!--PACK_HEAD-->", "<link rel=\"stylesheet\" href=\"css/theme.css\"><link rel=\"stylesheet\" href=\"css/app.css\">"),
+        }
+    }
+
+    /// `themes:*` channels. Listing is open to every signed-in device (each picks its own look); installing and the server default need admin.
+    fn themes_rpc(&self, ch: &str, a: &Value, who: &Who) -> Value {
+        let admin = self.admin(who);
+        let denied = || err("Only available on the server machine (or enable \"Allow admin actions from other devices\" there)");
+        let def = || self.cfg.read().unwrap_or_else(|e| e.into_inner()).theme_pack.clone();
+        match ch {
+            "themes:list" => ok(json!({ "packs": themes::list(Some(&self.root), &self.dir).iter().map(|p| p.summary()).collect::<Vec<_>>(), "default": def(), "canManage": admin })),
+            "themes:setDefault" => {
+                if !admin { return denied(); }
+                let id = a["id"].as_str().unwrap_or("");
+                if themes::find(Some(&self.root), &self.dir, id).is_none() { return err("No such theme pack"); }
+                let mut c = self.cfg.write().unwrap_or_else(|e| e.into_inner());
+                let mut n = c.clone();
+                n.theme_pack = id.to_string();
+                if let Err(e) = config::save(&self.dir, &n) { return err(&e.to_string()); }
+                *c = n;
+                ok(json!(true))
+            }
+            "themes:install" => {
+                if !admin { return denied(); }
+                match themes::install_b64(Some(&self.root), &self.dir, a["data"].as_str().unwrap_or("")) { Ok(p) => ok(p.summary()), Err(e) => err(&e) }
+            }
+            "themes:uninstall" => {
+                if !admin { return denied(); }
+                let id = a["id"].as_str().unwrap_or("");
+                if let Err(e) = themes::uninstall(&self.dir, id) { return err(&e); }
+                if def() == id {
+                    let mut c = self.cfg.write().unwrap_or_else(|e| e.into_inner());
+                    let mut n = c.clone();
+                    n.theme_pack = themes::DEFAULT_PACK.into();
+                    let _ = config::save(&self.dir, &n);
+                    *c = n;
+                }
+                ok(json!(true))
+            }
+            _ => err("Unknown themes channel"),
+        }
     }
 
     fn status(&self, who: &Who) -> Value {
@@ -209,7 +264,7 @@ impl Ctx {
             }
             "server:restart" => { if !admin { return denied(); } let args = self.args.clone(); std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(400)); launcher::reexec(&args) }); ok(json!(true)) }
             "server:install" | "server:uninstall" | "server:openRemote" => {
-                if !who.local { return err("Only available on the machine where Shinkai runs"); }
+                if !who.local { return err("Only available on the machine where ShinYomi runs"); }
                 match ch {
                     "server:install" => {
                         let o = install::InstallOpts { autostart: a["autostart"].as_bool().unwrap_or(false), linger: a["linger"].as_bool().unwrap_or(false),
@@ -236,6 +291,7 @@ impl Ctx {
         let ch = v["ch"].as_str().unwrap_or("");
         let args = v["args"].clone();
         if ch.starts_with("server:") { return self.server_rpc(ch, &args, who); }
+        if ch.starts_with("themes:") { return self.themes_rpc(ch, &args, who); }
         if !self.admin(who) {
             if ADMIN.contains(&ch) {
                 return match ch {
@@ -272,7 +328,8 @@ impl Ctx {
         if path == "/__health" { return send(req, R::new(200, "ok")); }
         let who = self.who(&req);
         let range = hdr(&req, "Range");
-        let supplied = hdr(&req, "X-Shinkai-Token");
+        let supplied = hdr(&req, "X-ShinYomi-Token");
+        let cookie_pack = hdr(&req, "Cookie").and_then(|c| c.split(';').filter_map(|kv| kv.trim().split_once('=')).find(|(k, _)| *k == "ds_pack").map(|(_, v)| v.to_string()));
         let has_pw = !self.cfg.read().unwrap_or_else(|e| e.into_inner()).password_hash.is_empty();
         let r: R = (|| -> R {
             if path == "/login" { return if who.authed && who.session.is_none() { R::new(303, "").with("Location", "/") } else { self.login(&mut req, &who) }; }
@@ -281,7 +338,7 @@ impl Ctx {
                 return R::new(303, "").with("Location", "/login").with("Set-Cookie", format!("{}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0", auth::COOKIE));
             }
             if !who.authed {
-                if !has_pw { return R::new(403, "This server has no password yet. On the server machine run: shinkai passwd"); }
+                if !has_pw { return R::new(403, "This server has no password yet. On the server machine run: shinyomi passwd"); }
                 let nav = hdr(&req, "Accept").map(|a| a.contains("text/html")).unwrap_or(false) && *req.method() == Method::Get;
                 return if nav { R::new(303, "").with("Location", "/login") } else { R::new(401, "Sign in required") };
             }
@@ -292,6 +349,16 @@ impl Ctx {
                     let _ = std::io::Read::read_to_string(&mut std::io::Read::take(req.as_reader(), 16 * 1024 * 1024), &mut body);
                     R::new(200, self.rpc(&body, &who).to_string()).with("Content-Type", "application/json")
                 }
+                p if p.starts_with("/userthemes/") => match themes::user_file(&self.dir, p) {
+                    Some(f) => match std::fs::read(&f) {
+                        Ok(data) => {
+                            let r = R::new(200, data).with("Content-Type", mime(&f.to_string_lossy())).with("Cache-Control", "no-store").with("X-Content-Type-Options", "nosniff");
+                            if p.ends_with(".svg") { r.with("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'") } else { r }
+                        }
+                        Err(_) => R::new(404, "Not found"),
+                    },
+                    None => R::new(404, "Not found"),
+                },
                 "/__shim.js" => R::new(200, self.shim(&who.csrf)).with("Content-Type", "text/javascript").with("Cache-Control", "no-store"),
                 "/stream" | "/proxy" => {
                     let target = qs(&url, "u").unwrap_or_default();
@@ -314,7 +381,7 @@ impl Ctx {
                     if !real.starts_with(self.root.canonicalize().unwrap_or_default()) { return R::new(403, "Forbidden"); }
                     match std::fs::read(&real) {
                         Ok(mut data) => {
-                            if rel == "/index.html" { data = String::from_utf8_lossy(&data).replace("<!--SHIM-->", "<script src=\"/__shim.js\"></script>").into_bytes(); }
+                            if rel == "/index.html" { data = self.index_page(&String::from_utf8_lossy(&data), cookie_pack.as_deref()).into_bytes(); }
                             R::new(200, data).with("Content-Type", mime(&real.to_string_lossy())).with("Cache-Control", "no-store")
                         }
                         Err(_) => R::new(404, "Not found"),
@@ -330,13 +397,13 @@ fn arg(args: &[String], name: &str) -> Option<String> { args.iter().position(|x|
 
 pub fn run(dir: PathBuf, args: Vec<String>) {
     let mut cfg = config::load(&dir);
-    if let Some(h) = arg(&args, "--host").or_else(|| std::env::var("SHINKAI_HOST").ok()) { cfg.host = h; }
-    if let Some(p) = arg(&args, "--port").or_else(|| std::env::var("SHINKAI_PORT").ok()).and_then(|p| p.parse().ok()) { cfg.port = p; }
-    if let Err(e) = config::validate(&cfg) { eprintln!("shinkai: {e}.\n  Fix it in {} or run: shinkai passwd", config::path(&dir).display()); std::process::exit(2); }
-    let Some(root) = renderer_dir() else { eprintln!("shinkai: renderer folder not found (set SHINKAI_RENDERER)"); std::process::exit(1) };
+    if let Some(h) = arg(&args, "--host").or_else(|| std::env::var("SHINYOMI_HOST").ok()) { cfg.host = h; }
+    if let Some(p) = arg(&args, "--port").or_else(|| std::env::var("SHINYOMI_PORT").ok()).and_then(|p| p.parse().ok()) { cfg.port = p; }
+    if let Err(e) = config::validate(&cfg) { eprintln!("shinyomi: {e}.\n  Fix it in {} or run: shinyomi passwd", config::path(&dir).display()); std::process::exit(2); }
+    let Some(root) = renderer_dir() else { eprintln!("shinyomi: renderer folder not found (set SHINYOMI_RENDERER)"); std::process::exit(1) };
     let server = match Server::http((cfg.host.as_str(), cfg.port)) {
         Ok(s) => s,
-        Err(e) => { eprintln!("shinkai: cannot listen on {}:{} ({e}). Is Shinkai already running? Change the port in server.json or with --port.", cfg.host, cfg.port); std::process::exit(1) }
+        Err(e) => { eprintln!("shinyomi: cannot listen on {}:{} ({e}). Is ShinYomi already running? Change the port in server.json or with --port.", cfg.host, cfg.port); std::process::exit(1) }
     };
     let port = server.server_addr().to_ip().map(|a| a.port()).unwrap_or(cfg.port);
 
@@ -354,11 +421,11 @@ pub fn run(dir: PathBuf, args: Vec<String>) {
         proxy_prefix: "/proxy".into(),
         extjs_dir: extjs_dir(),
     });
-    if let (Ok(a), Ok(m)) = (std::env::var("SHINKAI_ANILIST_URL"), std::env::var("SHINKAI_MANGADEX_URL")) { api = api.with_endpoints(&a, &m); }
+    if let (Ok(a), Ok(m)) = (std::env::var("SHINYOMI_ANILIST_URL"), std::env::var("SHINYOMI_MANGADEX_URL")) { api = api.with_endpoints(&a, &m); }
     let api = Arc::new(api);
     api.cloud.start();
 
-    println!("Shinkai {} listening on http://{}:{port}/", env!("CARGO_PKG_VERSION"), cfg.host);
+    println!("ShinYomi {} listening on http://{}:{port}/", env!("CARGO_PKG_VERSION"), cfg.host);
     if !cfg.is_loopback_bind() {
         for a in install::lan_addrs() { println!("  on your network: http://{a}:{port}/"); }
         println!("  other devices must sign in with the server password");
@@ -374,13 +441,13 @@ pub fn run(dir: PathBuf, args: Vec<String>) {
 mod tests {
     use super::*;
     #[test] fn hosts() {
-        let allowed = vec!["shinkai.example.com".to_string()];
+        let allowed = vec!["shinyomi.example.com".to_string()];
         assert!(host_ok("127.0.0.1:7802", "box", &allowed));
         assert!(host_ok("192.168.1.20:7802", "box", &allowed));
         assert!(host_ok("[::1]:7802", "box", &allowed));
         assert!(host_ok("localhost", "box", &allowed));
         assert!(host_ok("BOX.local:7802", "box", &allowed));
-        assert!(host_ok("shinkai.example.com", "box", &allowed));
+        assert!(host_ok("shinyomi.example.com", "box", &allowed));
         assert!(!host_ok("evil.example.net:7802", "box", &allowed));
         assert!(!host_ok("", "box", &allowed));
     }

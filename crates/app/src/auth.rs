@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 const ITERATIONS: u32 = 600_000;
 const SESSION_DAYS: u64 = 30;
-pub const COOKIE: &str = "shinkai_session";
+pub const COOKIE: &str = "shinyomi_session";
 
 pub fn hex(b: &[u8]) -> String { b.iter().map(|x| format!("{x:02x}")).collect() }
 pub fn unhex(s: &str) -> Option<Vec<u8>> {
@@ -88,5 +88,5 @@ mod tests {
         assert!(a.locked("1.2.3.4").is_none());
     }
     #[test] fn sessions() { let a = Auth::default(); let (s, c) = a.create(); assert_eq!(a.lookup(&s), Some(c)); a.destroy(&s); assert!(a.lookup(&s).is_none()); }
-    #[test] fn cookies() { assert_eq!(cookie_value("a=1; shinkai_session=abc; b=2", COOKIE).as_deref(), Some("abc")); }
+    #[test] fn cookies() { assert_eq!(cookie_value("a=1; shinyomi_session=abc; b=2", COOKIE).as_deref(), Some("abc")); }
 }

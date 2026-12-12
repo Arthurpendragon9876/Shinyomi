@@ -12,4 +12,7 @@
   var off = v('ds.splash', '1') === '0' || matchMedia('(prefers-reduced-motion: reduce)').matches
   try { if (sessionStorage.getItem('ds.splashDone')) off = true } catch (e) {}
   if (off) d.dataset.splash = 'off'
+  // a font chosen in Settings > Plugins > Fonts: its stylesheet only declares the faces, the browser fetches a file when the font is used
+  var ff = v('ds.fontStack', '')
+  if (ff) { d.style.setProperty('--font', ff); var l = document.createElement('link'); l.id = 'ds-fonts'; l.rel = 'stylesheet'; l.href = 'plugins/fonts/fonts.css'; document.head.appendChild(l) }
 })()

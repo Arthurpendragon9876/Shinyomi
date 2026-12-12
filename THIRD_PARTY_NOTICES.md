@@ -21,4 +21,4 @@ cheerio, css-select, domhandler, domutils, htmlparser2 (MIT / BSD-2-Clause), day
 
 ## DejaVu Sans Mono (font)
 
-`renderer/assets/fonts/DejaVuSansMono.ttf` (unmodified): the startup screen and wordmark. Bitstream Vera / DejaVu licence in `DejaVu-LICENSE.txt`.
+`renderer/themes/shinkai/assets/fonts/DejaVuSansMono.ttf` (unmodified): the Shinkai pack's startup screen and wordmark. Bitstream Vera / DejaVu licence in `DejaVu-LICENSE.txt`.

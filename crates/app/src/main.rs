@@ -1,5 +1,5 @@
-//! Shinkai server and launcher. `shinkai serve` runs the backend + UI over HTTP (this computer only, or your network with a password);
-//! `shinkai open` shows it, or a remote Shinkai server, in an app window of your Chromium-based browser (a native Wayland window on Wayland), or in a normal browser tab. See `shinkai help`.
+//! ShinYomi server and launcher. `shinyomi serve` runs the backend + UI over HTTP (this computer only, or your network with a password);
+//! `shinyomi open` shows it, or a remote ShinYomi server, in an app window of your Chromium-based browser (a native Wayland window on Wayland), or in a normal browser tab. See `shinyomi help`.
 mod auth;
 mod cli;
 mod config;
@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let dir = launcher::arg(&args, "--data").map(PathBuf::from).or_else(|| std::env::var_os("SHINKAI_DATA").map(PathBuf::from)).unwrap_or_else(shinkai_core::store::default_data_dir);
+    let dir = launcher::arg(&args, "--data").map(PathBuf::from).or_else(|| std::env::var_os("SHINYOMI_DATA").map(PathBuf::from)).unwrap_or_else(shinyomi_core::store::default_data_dir);
     let cmd = args.first().map(|s| s.as_str()).filter(|s| !s.starts_with('-')).unwrap_or("serve");
     let rest: Vec<String> = if cmd == "serve" && args.first().map(|s| s.starts_with('-')).unwrap_or(true) { args.clone() } else { args.iter().skip(1).cloned().collect() };
     match cmd {

@@ -104,7 +104,7 @@ impl JsExt {
         let pkg = entry["pkg"].as_str().unwrap_or("");
         let url = entry["codeUrl"].as_str().unwrap_or("");
         if !is_js_pkg(pkg) || !is_http(url) { return Err(ApiError::new("This repo entry has no source address")); }
-        let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(60)).user_agent("Shinkai").build();
+        let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(60)).user_agent("ShinYomi").build();
         let resp = agent.get(url).call().map_err(|e| match e {
             ureq::Error::Status(c, _) => ApiError::new(format!("Source download failed (HTTP {c}). The repo may have moved its files.")),
             _ => ApiError::coded("OFFLINE", format!("Cannot reach {}", url::Url::parse(url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default())) })?;

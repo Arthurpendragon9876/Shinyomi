@@ -1,5 +1,5 @@
 import { mountFab } from './fab.js'
-import { h, S, api, data, route, render, go, redirect, icon, closeOverlays } from './core.js'
+import { h, S, api, data, route, render, go, redirect, icon, closeOverlays, pack } from './core.js'
 import { buildSidebar } from './components.js'
 import { applyTheme } from './theme.js'
 import { dismissSplash, setStartupAnimation } from './splash.js'
@@ -42,7 +42,7 @@ function titlebar() {
   bar.classList.toggle('hidden', !S.settings.customTitlebar)
   if (!S.settings.customTitlebar) return
   const w = window.deepsync.win
-  bar.replaceChildren('Shinkai', h('div', { class: 'wc' },
+  bar.replaceChildren(pack.name, h('div', { class: 'wc' },
     h('button', { class: 'min', 'aria-label': 'Minimise', onclick: () => w.action('min') }), h('button', { class: 'max', 'aria-label': 'Maximise', onclick: () => w.action('max') }), h('button', { class: 'cls', 'aria-label': 'Close', onclick: () => w.action('close') })))
 }
 

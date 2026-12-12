@@ -45,7 +45,7 @@ pub fn auth_error(msg: &str) -> ApiError { ApiError::coded("AUTH", msg) }
 pub fn sign_in_again() -> ApiError { auth_error("Sign in again to keep syncing") }
 pub fn http_error(msg: impl Into<String>) -> ApiError { ApiError::coded("HTTP", msg) }
 
-pub fn agent() -> ureq::Agent { ureq::AgentBuilder::new().timeout(Duration::from_secs(40)).user_agent("Shinkai").build() }
+pub fn agent() -> ureq::Agent { ureq::AgentBuilder::new().timeout(Duration::from_secs(40)).user_agent("ShinYomi").build() }
 
 pub struct Resp { pub status: u16, headers: Vec<(String, String)>, body: Vec<u8> }
 impl Resp {
