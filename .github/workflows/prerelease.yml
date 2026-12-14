@@ -1,0 +1,107 @@
+name: Alpha prerelease
+
+# Manual build for testing. Run it from the Actions tab (Run workflow) on any branch.
+# It builds the same packages as "Linux release" and publishes them as a GitHub prerelease
+# tagged v<version>-alpha.<run number>, so the real v* release workflow is never touched.
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: What this alpha is for (shown in the release notes)
+        required: false
+        default: ''
+      publish:
+        description: Publish a GitHub prerelease (turn off to only get the build artifacts)
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: alpha-prerelease-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  alpha:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install native installer runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl libssl-dev python3-gi gir1.2-gtk-3.0 wget
+      - name: Work out the alpha version
+        id: ver
+        run: |
+          VERSION=$(grep -m1 '^version' crates/app/Cargo.toml | cut -d'"' -f2)
+          echo "tag=v${VERSION}-alpha.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+      - run: cargo build --release
+      - name: Test the GTK installer
+        run: |
+          python3 -m py_compile installer/shinyomi-setup.py installer/test_setup.py
+          python3 -m unittest installer.test_setup -v
+      - name: Pack Linux window variants
+        run: |
+          mkdir -p dist/shinyomi
+          cp target/release/shinyomi dist/shinyomi/
+          cp -r renderer extjs packaging build dist/shinyomi/
+          cp LICENSE README.md THIRD_PARTY_NOTICES.md dist/shinyomi/
+          for window in native browser; do
+            tar -C dist -czf "shinyomi-linux-x64-${window}.tar.gz" shinyomi
+          done
+          cp -r electron dist/shinyomi/electron
+          tar -C dist -czf shinyomi-linux-x64-electron.tar.gz shinyomi
+          for package in shinyomi-linux-x64-*.tar.gz; do
+            sha256sum "$package" > "$package.sha256"
+          done
+          APPDIR="$RUNNER_TEMP/ShinYomi.AppDir"
+          mkdir -p "$APPDIR/usr/share/shinyomi-setup"
+          cp installer/shinyomi-setup.py "$APPDIR/usr/share/shinyomi-setup/"
+          cp installer/AppRun "$APPDIR/AppRun"
+          cp installer/shinyomi-setup.desktop "$APPDIR/shinyomi-setup.desktop"
+          cp build/icon.png "$APPDIR/shinyomi-setup.png"
+          chmod +x "$APPDIR/AppRun"
+          wget -qO appimagetool-x86_64.AppImage https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
+          echo "b90f4a8b18967545fda78a445b27680a1642f1ef9488ced28b65398f2be7add2  appimagetool-x86_64.AppImage" | sha256sum --check
+          chmod +x appimagetool-x86_64.AppImage
+          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool-x86_64.AppImage "$APPDIR" shinyomi-setup-linux-x64.AppImage
+          sha256sum shinyomi-setup-linux-x64.AppImage > shinyomi-setup-linux-x64.AppImage.sha256
+          python3 - <<'PY'
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          with ZipFile("installer.zip", "w", ZIP_DEFLATED) as archive:
+              archive.write("shinyomi-setup-linux-x64.AppImage", "shinyomi-setup-linux-x64.AppImage")
+          PY
+          sha256sum installer.zip > installer.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shinyomi-linux-alpha
+          path: |
+            installer.zip
+            installer.zip.sha256
+            shinyomi-setup-linux-x64.AppImage
+            shinyomi-setup-linux-x64.AppImage.sha256
+            shinyomi-linux-x64-*.tar.gz
+            shinyomi-linux-x64-*.tar.gz.sha256
+      - name: Publish prerelease
+        if: ${{ inputs.publish }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ShinYomi ${{ steps.ver.outputs.tag }} (alpha test build)
+          body: |
+            Alpha test build from `${{ github.ref_name }}` @ `${{ github.sha }}`.
+            ${{ inputs.notes }}
+          files: |
+            installer.zip
+            installer.zip.sha256
+            shinyomi-setup-linux-x64.AppImage
+            shinyomi-setup-linux-x64.AppImage.sha256
+            shinyomi-linux-x64-*.tar.gz
+            shinyomi-linux-x64-*.tar.gz.sha256
+          prerelease: true
+          make_latest: false
