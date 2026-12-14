@@ -1,6 +1,6 @@
-name: Linux release
+name: Release
 
-# Builds the server and the three Linux window variants. A v* tag publishes a release.
+# Builds the Linux packages plus the Windows and macOS installers. A v* tag publishes a release.
 on:
   workflow_dispatch:
   push:
@@ -10,7 +10,11 @@ permissions:
   contents: write
 
 jobs:
+  desktop:
+    uses: ./.github/workflows/desktop-installers.yml
+
   build:
+    needs: desktop
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -75,6 +79,11 @@ jobs:
             shinyomi-setup-linux-x64.AppImage.sha256
             shinyomi-linux-x64-*.tar.gz
             shinyomi-linux-x64-*.tar.gz.sha256
+      - name: Download Windows and macOS installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          merge-multiple: true
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -87,4 +96,6 @@ jobs:
             shinyomi-setup-linux-x64.AppImage.sha256
             shinyomi-linux-x64-*.tar.gz
             shinyomi-linux-x64-*.tar.gz.sha256
+            shinyomi-setup-windows-*
+            shinyomi-setup-macos-*
           prerelease: true

@@ -1,8 +1,8 @@
 name: Alpha prerelease
 
 # Manual build for testing. Run it from the Actions tab (Run workflow) on any branch.
-# It builds the same packages as "Linux release" and publishes them as a GitHub prerelease
-# tagged v<version>-alpha.<run number>, so the real v* release workflow is never touched.
+# It builds the Linux packages plus the Windows and macOS installers and publishes them as a
+# GitHub prerelease tagged v<version>-alpha.<run number>, so the real v* release workflow is never touched.
 on:
   workflow_dispatch:
     inputs:
@@ -23,7 +23,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  desktop:
+    uses: ./.github/workflows/desktop-installers.yml
+
   alpha:
+    needs: desktop
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -86,6 +90,11 @@ jobs:
             shinyomi-setup-linux-x64.AppImage.sha256
             shinyomi-linux-x64-*.tar.gz
             shinyomi-linux-x64-*.tar.gz.sha256
+      - name: Download Windows and macOS installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          merge-multiple: true
       - name: Publish prerelease
         if: ${{ inputs.publish }}
         uses: softprops/action-gh-release@v2
@@ -103,5 +112,7 @@ jobs:
             shinyomi-setup-linux-x64.AppImage.sha256
             shinyomi-linux-x64-*.tar.gz
             shinyomi-linux-x64-*.tar.gz.sha256
+            shinyomi-setup-windows-*
+            shinyomi-setup-macos-*
           prerelease: true
           make_latest: false

@@ -1,0 +1,57 @@
+name: Desktop installers
+
+# Called by the release and alpha prerelease workflows.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location extjs; npm ci --omit=dev --no-audit --no-fund; Pop-Location
+          New-Item -ItemType Directory -Force dist/shinyomi | Out-Null
+          Copy-Item target/release/shinyomi.exe, installer/windows/launch.vbs, LICENSE, README.md, THIRD_PARTY_NOTICES.md dist/shinyomi
+          Copy-Item -Recurse renderer, extjs dist/shinyomi
+          choco install innosetup --version=6.3.3 --allow-downgrade -y --no-progress
+          $version = (Select-String -Path crates/app/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$version" installer/windows/shinyomi.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $name = 'shinyomi-setup-windows-x64.exe'
+          "$((Get-FileHash $name).Hash.ToLower())  $name" | Set-Content "$name.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-windows-x64
+          path: shinyomi-setup-windows-x64.exe*
+          if-no-files-found: error
+
+  macos:
+    strategy:
+      matrix:
+        include:
+          - { runner: macos-latest, arch: arm64 }
+          - { runner: macos-15-intel, arch: x64 }
+    runs-on: ${{ matrix.runner }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - run: bash installer/macos/build-dmg.sh ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-macos-${{ matrix.arch }}
+          path: shinyomi-setup-macos-${{ matrix.arch }}.dmg*
+          if-no-files-found: error
