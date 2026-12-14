@@ -1,0 +1,83 @@
+name: Apply patch zip
+
+# Upload a patch zip into the patches/ folder of the repo (Add file -> Upload files)
+# and this workflow unpacks it over the repository and commits the result.
+# Inside the zip, a folder called github-workflows/ is copied to .github/workflows/
+# (so the zip has no hidden folders). Everything else is copied to the same path in the repo.
+#
+# One-time setup: add a secret named WORKFLOW_PAT (a personal access token with
+# Contents + Workflows write access). GitHub does not let the built-in token change
+# files under .github/workflows, which is why the token is needed.
+on:
+  push:
+    paths:
+      - 'patches/*.zip'
+  workflow_dispatch:
+    inputs:
+      zip:
+        description: Path of the zip in the repo (leave empty for the most recently added one in patches/)
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apply-patch-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the token secret exists
+        env:
+          WORKFLOW_PAT: ${{ secrets.WORKFLOW_PAT }}
+        run: |
+          if [ -z "$WORKFLOW_PAT" ]; then
+            echo "::error::Add a repository secret named WORKFLOW_PAT (Settings -> Secrets and variables -> Actions). It needs Contents and Workflows write access."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.WORKFLOW_PAT }}
+      - name: Unpack the patch and commit it
+        env:
+          INPUT_ZIP: ${{ inputs.zip }}
+        run: |
+          set -euo pipefail
+          ZIP="${INPUT_ZIP:-}"
+          if [ -z "$ZIP" ]; then
+            ZIP=$(git log --diff-filter=AM --name-only --format= -n 50 -- 'patches/*.zip' | head -n1)
+          fi
+          if [ -z "$ZIP" ] || [ ! -f "$ZIP" ]; then
+            echo "::error::No patch zip found in patches/"; exit 1
+          fi
+          echo "Applying $ZIP"
+          TMP=$(mktemp -d)
+          unzip -q "$ZIP" -d "$TMP"
+          ROOT="$TMP"
+          # If the zip wraps everything in one folder, step into it
+          if [ "$(ls -A "$ROOT" | wc -l)" = 1 ]; then
+            ONLY=$(ls -A "$ROOT")
+            case "$ONLY" in
+              installer|.github|github-workflows) ;;
+              *) [ -d "$ROOT/$ONLY" ] && ROOT="$ROOT/$ONLY" ;;
+            esac
+          fi
+          rm -rf "$ROOT/.git" "$ROOT/patches"
+          if [ -d "$ROOT/github-workflows" ]; then
+            mkdir -p .github/workflows
+            cp -a "$ROOT/github-workflows/." .github/workflows/
+            rm -rf "$ROOT/github-workflows"
+          fi
+          cp -a "$ROOT/." .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Patch changed nothing."; exit 0
+          fi
+          git commit -m "Apply patch $(basename "$ZIP")"
+          git push origin HEAD
