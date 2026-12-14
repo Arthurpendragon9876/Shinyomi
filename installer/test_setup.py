@@ -6,6 +6,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).with_name("shinyomi-setup.py")
@@ -77,6 +78,21 @@ class InstallerSafetyTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "unsupported link"):
                 setup.unpack_electron_zip(archive_path, directory / "runtime")
 
+    @unittest.skipIf(setup.Gtk is None, "GTK 3 bindings are unavailable")
+    def test_electron_install_persists_shinyomi_controls_by_default(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "package"
+            (source / "electron").mkdir(parents=True)
+            (source / "build").mkdir()
+            (source / "electron/main.js").write_text("main")
+            for name in ("preload.js", "package.json"):
+                (source / "electron" / name).write_text("{}")
+            (source / "build/icon.png").write_bytes(b"icon")
+            with patch.object(setup, "_share_dir", return_value=root / "share"):
+                setup._prepare_electron(source, root, "none", lambda _message: None)
+            self.assertEqual((root / "share/electron/titlebar").read_text(), "none")
+
 
 class ProcessShutdownTests(unittest.TestCase):
     def test_close_terminates_the_active_installer_process_group(self):
@@ -118,6 +134,60 @@ class NativeGtkWindowTests(unittest.TestCase):
 
         self.assertTrue(wizard.shutting_down)
         self.assertFalse(wizard.window.get_visible())
+
+    def test_fresh_setup_defaults_to_electron_with_shinyomi_controls(self):
+        wizard = setup.SetupWizard()
+        try:
+            self.assertTrue(wizard.electron.get_active())
+            self.assertEqual(wizard.electron_style.get_active_id(), "none")
+            self.assertTrue(wizard.electron_style_row.get_visible())
+            self.assertTrue(
+                wizard.window.get_style_context().has_class("shinyomi-installer")
+            )
+            self.assertTrue(
+                wizard.window.get_titlebar().get_style_context().has_class(
+                    "installer-header"
+                )
+            )
+        finally:
+            if wizard.window.get_visible():
+                wizard.window.destroy()
+
+    def test_installer_palette_has_system_light_and_dark_variants(self):
+        self.assertIn("background-color: #f3f4fa;", setup._gtk_style_css(False))
+        self.assertIn("background-color: #151724;", setup._gtk_style_css(True))
+
+    def test_installer_palette_updates_when_system_dark_mode_changes(self):
+        settings = setup.Gtk.Settings.get_default()
+        original_theme = settings.get_property("gtk-theme-name")
+        original_dark = settings.get_property("gtk-application-prefer-dark-theme")
+        wizard = setup.SetupWizard()
+        try:
+            settings.set_property("gtk-theme-name", "Adwaita")
+            settings.set_property("gtk-application-prefer-dark-theme", False)
+            while setup.Gtk.events_pending():
+                setup.Gtk.main_iteration_do(False)
+            context = wizard.window.get_style_context()
+            light = context.get_background_color(setup.Gtk.StateFlags.NORMAL)
+
+            settings.set_property("gtk-application-prefer-dark-theme", True)
+            while setup.Gtk.events_pending():
+                setup.Gtk.main_iteration_do(False)
+            dark = context.get_background_color(setup.Gtk.StateFlags.NORMAL)
+
+            self.assertEqual(
+                tuple(round(channel * 255) for channel in (light.red, light.green, light.blue)),
+                (243, 244, 250),
+            )
+            self.assertEqual(
+                tuple(round(channel * 255) for channel in (dark.red, dark.green, dark.blue)),
+                (21, 23, 36),
+            )
+        finally:
+            settings.set_property("gtk-theme-name", original_theme)
+            settings.set_property("gtk-application-prefer-dark-theme", original_dark)
+            if wizard.window.get_visible():
+                wizard.window.destroy()
 
     def test_successful_install_schedules_auto_close(self):
         wizard = setup.SetupWizard()

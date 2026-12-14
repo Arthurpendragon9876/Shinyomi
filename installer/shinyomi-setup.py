@@ -23,9 +23,11 @@ from pathlib import Path, PurePosixPath
 try:
     import gi
 
+    gi.require_version("Gdk", "3.0")
     gi.require_version("Gtk", "3.0")
-    from gi.repository import GLib, Gtk
+    from gi.repository import Gdk, GLib, Gtk
 except (ImportError, ValueError) as error:
+    Gdk = None
     Gtk = None
     GLib = None
     GTK_IMPORT_ERROR = error
@@ -36,6 +38,153 @@ REPO = "Project-DeepSync/Shinyomi"
 ELECTRON_VERSION = "45.5.0"
 ARCH = {"x86_64": "x64", "aarch64": "arm64"}.get(platform.machine())
 WINDOWS = ("native", "electron", "browser")
+
+
+def _gtk_style_css(dark):
+    palette = (
+        {
+            "page": "#151724",
+            "panel": "#202335",
+            "choice": "#292d42",
+            "ink": "#f1f1fb",
+            "muted": "#a5a9c1",
+            "accent": "#ad9aff",
+            "border": "#373b52",
+            "selected": "#302a48",
+        }
+        if dark
+        else {
+            "page": "#f3f4fa",
+            "panel": "#ffffff",
+            "choice": "#f7f7fc",
+            "ink": "#1d2032",
+            "muted": "#666b82",
+            "accent": "#6448df",
+            "border": "#e3e4ee",
+            "selected": "#f0edff",
+        }
+    )
+    css = f"""
+    window.shinyomi-installer {{
+      background-color: {palette["page"]};
+      color: {palette["ink"]};
+      font-family: "Noto Sans", "DejaVu Sans", sans-serif;
+      font-size: 14px;
+    }}
+    window.shinyomi-installer headerbar.installer-header {{
+      background-image: none;
+      background-color: {palette["panel"]};
+      color: {palette["ink"]};
+      border: none;
+      border-bottom: 1px solid {palette["border"]};
+      box-shadow: none;
+      min-height: 48px;
+      padding: 5px 14px;
+    }}
+    window.shinyomi-installer headerbar.installer-header .title {{
+      color: {palette["ink"]};
+      font-size: 16px;
+      font-weight: 700;
+    }}
+    window.shinyomi-installer .installer-card {{
+      background-color: {palette["panel"]};
+      color: {palette["ink"]};
+      border: 1px solid {palette["border"]};
+      border-radius: 18px;
+      padding: 22px;
+    }}
+    window.shinyomi-installer label.page-title {{
+      color: {palette["ink"]};
+      font-size: 25px;
+    }}
+    window.shinyomi-installer label.intro,
+    window.shinyomi-installer label.secondary-copy {{
+      color: {palette["muted"]};
+    }}
+    window.shinyomi-installer label.section-title {{
+      color: {palette["ink"]};
+      font-size: 14px;
+      font-weight: 700;
+      margin-top: 5px;
+    }}
+    window.shinyomi-installer radiobutton.setup-choice {{
+      background-color: {palette["choice"]};
+      border: 1px solid {palette["border"]};
+      border-radius: 12px;
+      padding: 9px 12px;
+    }}
+    window.shinyomi-installer radiobutton.setup-choice:checked {{
+      background-color: {palette["selected"]};
+      border: 2px solid {palette["accent"]};
+      padding: 8px 11px;
+    }}
+    window.shinyomi-installer entry,
+    window.shinyomi-installer combobox,
+    window.shinyomi-installer combobox button {{
+      background-image: none;
+      background-color: {palette["choice"]};
+      color: {palette["ink"]};
+      border: 1px solid {palette["border"]};
+      border-radius: 9px;
+      min-height: 34px;
+      padding: 4px 10px;
+    }}
+    window.shinyomi-installer combobox label,
+    window.shinyomi-installer combobox arrow {{
+      color: {palette["ink"]};
+    }}
+    window.shinyomi-installer button.install-primary {{
+      background-image: none;
+      background-color: {palette["accent"]};
+      color: {palette["panel"]};
+      border: none;
+      border-radius: 22px;
+      font-weight: 700;
+      min-height: 42px;
+      padding: 0 22px;
+    }}
+    window.shinyomi-installer button.install-primary:hover {{
+      background-color: {palette["accent"]};
+      opacity: 0.9;
+    }}
+    window.shinyomi-installer button:not(.install-primary) {{
+      border-radius: 10px;
+      padding: 6px 14px;
+    }}
+    window.shinyomi-installer progressbar trough {{
+      background-color: {palette["choice"]};
+      border-radius: 8px;
+      min-height: 8px;
+    }}
+    window.shinyomi-installer progressbar progress {{
+      background-color: {palette["accent"]};
+      border-radius: 8px;
+    }}
+    window.shinyomi-installer textview,
+    window.shinyomi-installer textview text {{
+      background-color: {palette["choice"]};
+      color: {palette["muted"]};
+    }}
+    """
+    return css
+
+
+def _install_gtk_style():
+    settings = Gtk.Settings.get_default()
+    provider = Gtk.CssProvider()
+    Gtk.StyleContext.add_provider_for_screen(
+        Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+    )
+
+    def update_style(*_args):
+        theme_name = settings.get_property("gtk-theme-name") or ""
+        dark = settings.get_property("gtk-application-prefer-dark-theme") or "dark" in theme_name.lower()
+        provider.load_from_data(_gtk_style_css(dark).encode("utf-8"))
+
+    settings.connect("notify::gtk-application-prefer-dark-theme", update_style)
+    settings.connect("notify::gtk-theme-name", update_style)
+    update_style()
+    return provider
 
 
 class InstallationCancelled(Exception):
@@ -333,12 +482,16 @@ class SetupWizard:
         self.shutting_down = False
         self._pulse_source = 0
 
+        self.style_provider = _install_gtk_style()
         self.window = Gtk.Window(title="ShinYomi Setup")
+        self.window.get_style_context().add_class("shinyomi-installer")
         self.window.set_default_size(900, 720)
         self.window.set_position(Gtk.WindowPosition.CENTER)
         self.window.set_decorated(True)
         header = Gtk.HeaderBar()
+        header.get_style_context().add_class("installer-header")
         header.set_title("ShinYomi Setup")
+        header.set_subtitle("LINUX INSTALLER")
         header.set_show_close_button(True)
         self.window.set_titlebar(header)
         self.window.connect("delete-event", self._on_delete)
@@ -346,12 +499,15 @@ class SetupWizard:
 
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         outer.set_border_width(24)
+        outer.get_style_context().add_class("installer-card")
         self.window.add(outer)
         heading = Gtk.Label()
         heading.set_markup("<big><b>Set up ShinYomi</b></big>")
+        heading.get_style_context().add_class("page-title")
         heading.set_xalign(0)
         outer.pack_start(heading, False, False, 0)
         intro = Gtk.Label(label="Choose how you want to use ShinYomi on this computer.")
+        intro.get_style_context().add_class("intro")
         intro.set_xalign(0)
         outer.pack_start(intro, False, False, 0)
 
@@ -369,6 +525,7 @@ class SetupWizard:
     def _section(text):
         label = Gtk.Label()
         label.set_markup(f"<b>{text}</b>")
+        label.get_style_context().add_class("section-title")
         label.set_xalign(0)
         return label
 
@@ -377,6 +534,8 @@ class SetupWizard:
         self.form.pack_start(self._section("What is this computer?"), False, False, 0)
         self.host = Gtk.RadioButton.new_with_label_from_widget(None, "Host — keep your library here")
         self.client = Gtk.RadioButton.new_with_label_from_widget(self.host, "Client — connect to another ShinYomi server")
+        self.host.get_style_context().add_class("setup-choice")
+        self.client.get_style_context().add_class("setup-choice")
         self.host.set_active(True)
         self.role_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.role_box.pack_start(self.host, False, False, 0)
@@ -394,7 +553,9 @@ class SetupWizard:
         self.native = Gtk.RadioButton.new_with_label_from_widget(None, "App window — uses Chromium already installed")
         self.electron = Gtk.RadioButton.new_with_label_from_widget(self.native, "Electron — downloads Electron if needed")
         self.browser = Gtk.RadioButton.new_with_label_from_widget(self.native, "Browser tab — opens a normal browser tab")
-        self.native.set_active(True)
+        for choice in (self.native, self.electron, self.browser):
+            choice.get_style_context().add_class("setup-choice")
+        self.electron.set_active(True)
         self.window_choices = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         for choice in (self.native, self.electron, self.browser):
             self.window_choices.pack_start(choice, False, False, 0)
@@ -403,9 +564,9 @@ class SetupWizard:
         self.electron_style_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         self.electron_style_row.pack_start(Gtk.Label(label="Electron title bar", xalign=0), False, False, 0)
         self.electron_style = Gtk.ComboBoxText()
-        self.electron_style.append("system", "System title bar")
         self.electron_style.append("none", "ShinYomi controls")
-        self.electron_style.set_active_id("system")
+        self.electron_style.append("system", "System title bar")
+        self.electron_style.set_active_id("none")
         self.electron_style_row.pack_start(self.electron_style, False, False, 0)
         self.form.pack_start(self.electron_style_row, False, False, 0)
 
@@ -414,6 +575,7 @@ class SetupWizard:
         self.form.pack_start(self.autostart, False, False, 0)
 
         self.install_button = Gtk.Button(label="Install ShinYomi")
+        self.install_button.get_style_context().add_class("install-primary")
         self.install_button.set_halign(Gtk.Align.START)
         self.install_button.connect("clicked", self._start_install)
         self.form.pack_start(self.install_button, False, False, 0)

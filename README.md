@@ -47,7 +47,7 @@ cd Shinyomi
 
 ### Guided Linux installer
 
-The native GTK setup wizard lets you choose **Host** (this computer runs the server) or **Client** (connect to an existing ShinYomi server), an app window, Electron or a browser tab, and whether the host server starts at login. It verifies downloads before installing.
+The native GTK setup wizard lets you choose **Host** (this computer runs the server) or **Client** (connect to an existing ShinYomi server), Electron, an app window or a browser tab, and whether the host server starts at login. It defaults to Electron with ShinYomi title-bar controls and verifies downloads before installing.
 
 ```bash
 python3 installer/shinyomi-setup.py
@@ -55,7 +55,7 @@ python3 installer/shinyomi-setup.py
 
 The Linux release workflow packages the wizard as a standalone x86_64 AppImage and includes it in `installer.zip`. The AppImage uses the host's Python 3 and GTK 3 runtime; install `python3-gi` and `gir1.2-gtk-3.0` if they are not already available. GTK draws the title bar and close button, including its client-side header bar on Wayland.
 
-The published [v0.0.2 alpha release](https://github.com/Project-DeepSync/Shinyomi/releases/tag/v0.0.2) still contains the previous Tauri installer; it is not changed by this source update. The earlier [v0.0.1 alpha release](https://github.com/Project-DeepSync/Shinyomi/releases/tag/v0.0.1) contains the original browser-based Python wizard and Linux x64 app packages.
+The [v0.0.4 alpha release](https://github.com/Project-DeepSync/Shinyomi/releases/tag/v0.0.4) includes the standalone [GTK installer AppImage](https://github.com/Project-DeepSync/Shinyomi/releases/download/v0.0.4/shinyomi-setup-linux-x64.AppImage) and its checksum. The previous [v0.0.3 alpha release](https://github.com/Project-DeepSync/Shinyomi/releases/tag/v0.0.3) contains the Tauri installer; the earlier [v0.0.1 alpha release](https://github.com/Project-DeepSync/Shinyomi/releases/tag/v0.0.1) contains the original browser-based Python wizard and Linux x64 app packages.
 
 The wizard downloads the Linux package matching the selected window from the latest published GitHub release. The Electron app package includes the ShinYomi Electron shell; the installer downloads Electron if it is not already installed. On systems that restrict unprivileged user namespaces, install Electron through your package manager or choose another window type.
 

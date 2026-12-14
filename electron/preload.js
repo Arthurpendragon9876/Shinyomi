@@ -14,20 +14,17 @@ addEventListener('DOMContentLoaded', () => {
     html { background: linear-gradient(transparent, transparent) !important }
     html:not(.shell-max) body { clip-path: inset(0 round 12px) }
     body { height: 100vh; overflow: hidden }
-    #shell-drag { position: fixed; top: 0; left: 0; right: 150px; height: 24px; z-index: 2147483646; -webkit-app-region: drag }
-    #shell-ctl { position: fixed; top: 0; right: 0; z-index: 2147483647; display: flex; -webkit-app-region: no-drag }
-    #shell-ctl button { width: 46px; height: 32px; display: grid; place-items: center; border: 0; padding: 0; background: none; color: #fff; filter: drop-shadow(0 0 2px #000) }
-    #shell-ctl button:hover { background: rgb(128 128 128 / .3) }
+    #shell-drag { position: relative; flex: none; width: 100%; height: 34px; display: flex; align-items: center; justify-content: center; background: var(--bg, #202335); color: var(--text, #f1f1fb); border-bottom: 1px solid var(--line, #373b52); font: 600 13px system-ui, sans-serif; -webkit-app-region: drag }
+    #shell-ctl { position: absolute; top: 0; right: 0; height: 34px; display: flex; -webkit-app-region: no-drag }
+    #shell-ctl button { width: 46px; height: 34px; display: grid; place-items: center; border: 0; padding: 0; background: none; color: inherit; filter: none }
+    #shell-ctl button:hover { background: rgb(128 128 128 / .22) }
     #shell-ctl button.close:hover { background: #e81123 }
     #shell-ctl svg { fill: none; stroke: currentColor; stroke-width: 1 }
-    /* soft blur of whatever is behind the buttons, fading out with no edge */
-    #shell-blur { position: fixed; top: 0; right: 0; width: 260px; height: 84px; z-index: 2147483645; pointer-events: none; backdrop-filter: blur(16px); -webkit-mask-image: radial-gradient(farthest-side at top right, #000 45%, transparent) }
-    .hero .tools { top: 44px !important }
-    .pc-top { padding-right: 150px !important }`
+    #shell-ctl svg { width: 12px; height: 12px }
+    #shell-ctl button.close:hover { color: #fff }`
   const drag = document.createElement('div')
   drag.id = 'shell-drag'
-  const blur = document.createElement('div')
-  blur.id = 'shell-blur'
+  drag.textContent = 'ShinYomi'
   const ctl = document.createElement('div')
   ctl.id = 'shell-ctl'
   for (const [name, label, d] of [['min', 'Minimise', 'M1 6h10'], ['max', 'Maximise', 'M1.5 1.5h9v9h-9z'], ['close', 'Close', 'M1.5 1.5l9 9M10.5 1.5l-9 9']]) {
@@ -38,7 +35,8 @@ addEventListener('DOMContentLoaded', () => {
     b.onclick = () => ipcRenderer.send('win', name)
     ctl.append(b)
   }
+  drag.append(ctl)
   document.head.append(style)
-  document.body.append(blur, drag, ctl)
+  document.getElementById('root').prepend(drag)
 })
 ipcRenderer.on('max', (_e, on) => document.documentElement.classList.toggle('shell-max', on))
