@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=ShinYomi Setup
+Exec=AppRun
+Icon=shinyomi-setup
+Type=Application
+Categories=Utility;
+Terminal=false
