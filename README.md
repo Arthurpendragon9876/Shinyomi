@@ -19,7 +19,7 @@
   <img alt="macOS" src="https://img.shields.io/badge/macOS-planned-000000?style=for-the-badge&logo=apple&logoColor=white">
 </p>
 
-> **Status: beta, Linux only for now.** The server, extensions, cloud sync and theme packs (with the built-in Shinkai and Yomi looks) work today. Windows and macOS support, the installer and the community browser are planned and listed under [Roadmap](#roadmap).
+> **Status: beta, Linux only for now.** The server, extensions, cloud sync, theme packs (with the built-in Shinkai and Yomi looks) and a guided Linux installer are available. Windows and macOS support and the community browser are still planned; see [Roadmap](#roadmap).
 
 ## What is ShinYomi?
 
@@ -27,16 +27,16 @@ ShinYomi is the desktop side of [DeepSync](https://github.com/Arthurpendragon987
 
 It does not include any content. Sources come from extensions and repositories that you add yourself.
 
-- **One app, two looks, and your own.** Shinkai and Yomi ship as built-in [theme packs](docs/THEME-PACKS.md) (name, splash screen, styling, fonts, icons). Both sit on the same 13 colour palettes, light and dark. You can install community packs from a `.zip`.
-- **A server, not a bundled browser.** `shinyomi serve` runs the backend; the UI is shown in the Chromium-based browser you already have (app-window mode), or in any browser on your network.
+- **One app, two looks, and your own.** Shinkai and Yomi ship as built-in [theme packs](docs/THEME-PACKS.md) (name, splash screen, styling, fonts, icons). Both sit on the same 13 colour palettes, light and dark. Adaptive appearance can follow the open title's banner colour. You can install community packs from a `.zip`.
+- **A server with a choice of windows.** `shinyomi serve` runs the backend. Open it in an app window of your installed Chromium-based browser, an optional Electron window, or a normal browser tab; the same UI works in any browser on your network.
 - **Use it from other devices.** LAN mode with a password, or point the app at someone else's server.
 - **Extensions.** Aniyomi and Mihon extensions (through the Java bridge), Mangayomi JS sources and LNReader plugins (Node.js).
-- **Tracking and sync.** AniList, MyAnimeList and MangaBaka, plus cloud sync through GitHub, Dropbox, OneDrive or WebDAV, shared with the Yugen Android app.
+- **Tracking and sync.** AniList, MyAnimeList and MangaBaka, plus cloud sync through GitHub, Dropbox, OneDrive or WebDAV. Supported favourites, categories, history and AniList links can also sync with the Yugen Android app.
 - **Local library.** Scans anime, manga (cbz and folders) and EPUB novels, with an in-browser player and readers.
 
 ## Quick start (Linux)
 
-You need Rust ([rustup.rs](https://rustup.rs)) and a Chromium-based browser (Brave, Chromium, Chrome, Vivaldi or Edge). Extensions additionally need Java 17+ (the app can download one) and Node.js 18+.
+For a source build, you need Rust ([rustup.rs](https://rustup.rs)) and a Chromium-based browser (Brave, Chromium, Chrome, Vivaldi or Edge) for the default app window. Extensions additionally need Java 17+ (the app can download one) and Node.js 18+.
 
 ```bash
 git clone https://github.com/Arthurpendragon9876/Shinyomi.git
@@ -45,20 +45,36 @@ cd Shinyomi
 ./run.sh install --autostart   # or: install as a desktop app with a systemd user service
 ```
 
-Everything about the server (LAN access, passwords, using a remote server, the installer and what is ported) is in [docs/SERVER.md](docs/SERVER.md).
+### Guided Linux installer
+
+The Python setup wizard lets you choose **Host** (this computer runs the server) or **Client** (connect to an existing ShinYomi server), a native browser window, Electron or a browser tab, and whether the host server starts at login. To start it:
+
+```bash
+python3 installer/shinyomi-setup.py
+```
+
+It opens a local setup page in an available browser. The wizard needs Python 3 with `tarfile.data_filter` support; it checks for this before running. By default it downloads a matching Linux archive from the latest published GitHub release, so that download option requires a release asset to exist. To use an archive you already have instead:
+
+```bash
+python3 installer/shinyomi-setup.py --bundle shinyomi-linux-x64.tar.gz
+```
+
+Use `--no-window` to print the local setup URL without opening a browser. The Electron choice downloads its runtime if Electron is not already installed; on systems that restrict unprivileged user namespaces, install Electron through your package manager or choose another window type.
+
+Everything else about the server (LAN access, passwords, using a remote server, and what is ported) is in [docs/SERVER.md](docs/SERVER.md).
 
 ## Roadmap
 
 Done:
 - **Theme packs.** A pack is a skin (shell CSS, splash, name and logo, fonts, icons) on top of the shared palettes. Shinkai and Yomi are the two built-in packs, and community packs install from a `.zip` in Settings > Plugins > UI. Packs are checked on install: no scripts, no external URLs. There is an [example pack](examples/sakura-pack).
+- **Linux setup wizard.** `installer/shinyomi-setup.py` installs a host or a client and offers browser, Electron and Chromium app-window options. The release-download path needs a matching published Linux archive.
 - **Rename.** The crates, binary, service, desktop entry and data folder are now `shinyomi`.
 
 Next:
 1. **Windows and macOS.** The launcher, autostart, shortcuts, system volume and Java download are Linux-only today (`exec`, `xdg-open`, systemd, `.desktop` files, `wpctl`/`pactl`). Each needs a native equivalent.
-2. **Setup wizard and installers.** One small binary that asks Host or Client, native window or browser shortcut, and Shinkai or Yomi theme. GitHub Actions builds an installer per OS (`.exe`, AppImage/deb/pacman, `.dmg`). Unsigned builds will trigger SmartScreen and Gatekeeper warnings.
-3. **Community browser.** Browse and install packs shared in a GitHub registry (`index.json`, submissions by pull request, validated by an Action). The Settings entry exists but shows "Soon".
+2. **Community browser.** Browse and install packs shared in a GitHub registry (`index.json`, submissions by pull request, validated by an Action). The Settings entry exists but shows "Soon".
 
-What will not carry over from Yomi: Mica, native caption buttons, the jump list, tray and taskbar progress come from Electron's main process. A browser app window has none of them. Getting them back would need a native webview window instead.
+The browser app window does not provide Yomi's OS-level integrations. The optional Electron window has window controls and can use a system or frameless title bar, but Mica, the jump list, tray and taskbar progress are not implemented.
 
 ## Repository layout
 
