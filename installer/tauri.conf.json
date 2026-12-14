@@ -23,7 +23,8 @@
     }
   },
   "bundle": {
-    "active": false,
+    "active": true,
+    "targets": ["appimage"],
     "icon": ["../build/icon.png"]
   }
 }

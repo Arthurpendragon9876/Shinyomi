@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -20,6 +20,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential curl file libssl-dev libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev patchelf wget
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2.0" --locked
       - name: Check the tag matches the version
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
@@ -33,7 +35,12 @@ jobs:
           fi
       - run: cargo build --release
       - name: Build the Tauri installer
-        run: cargo build --manifest-path installer/Cargo.toml --release --locked
+        run: |
+          cargo build --manifest-path installer/Cargo.toml --release --locked
+          chmod a+r build/icon.png
+          umask 0022
+          cd installer
+          cargo tauri build --bundles appimage --ci
       - name: Pack Linux window variants
         run: |
           mkdir -p dist/shinyomi
@@ -48,13 +55,17 @@ jobs:
           for package in shinyomi-linux-x64-*.tar.gz; do
             sha256sum "$package" > "$package.sha256"
           done
-          install -m 755 installer/target/release/shinyomi-setup shinyomi-setup-linux-x64
-          sha256sum shinyomi-setup-linux-x64 > shinyomi-setup-linux-x64.sha256
+          APPIMAGE=$(find installer/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage' -print -quit)
+          if [ -z "$APPIMAGE" ]; then
+            echo "::error::Tauri did not produce an AppImage"; exit 1
+          fi
+          install -m 755 "$APPIMAGE" shinyomi-setup-linux-x64.AppImage
+          sha256sum shinyomi-setup-linux-x64.AppImage > shinyomi-setup-linux-x64.AppImage.sha256
           python3 - <<'PY'
           from zipfile import ZIP_DEFLATED, ZipFile
 
           with ZipFile("installer.zip", "w", ZIP_DEFLATED) as archive:
-              archive.write("shinyomi-setup-linux-x64", "shinyomi-setup")
+              archive.write("shinyomi-setup-linux-x64.AppImage", "shinyomi-setup-linux-x64.AppImage")
           PY
           sha256sum installer.zip > installer.zip.sha256
       - uses: actions/upload-artifact@v4
@@ -63,8 +74,8 @@ jobs:
           path: |
             installer.zip
             installer.zip.sha256
-            shinyomi-setup-linux-x64
-            shinyomi-setup-linux-x64.sha256
+            shinyomi-setup-linux-x64.AppImage
+            shinyomi-setup-linux-x64.AppImage.sha256
             shinyomi-linux-x64-*.tar.gz
             shinyomi-linux-x64-*.tar.gz.sha256
       - name: Publish release
@@ -75,8 +86,8 @@ jobs:
           files: |
             installer.zip
             installer.zip.sha256
-            shinyomi-setup-linux-x64
-            shinyomi-setup-linux-x64.sha256
+            shinyomi-setup-linux-x64.AppImage
+            shinyomi-setup-linux-x64.AppImage.sha256
             shinyomi-linux-x64-*.tar.gz
             shinyomi-linux-x64-*.tar.gz.sha256
           prerelease: true
