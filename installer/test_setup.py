@@ -89,7 +89,10 @@ class InstallerSafetyTests(unittest.TestCase):
             for name in ("preload.js", "package.json"):
                 (source / "electron" / name).write_text("{}")
             (source / "build/icon.png").write_bytes(b"icon")
-            with patch.object(setup, "_share_dir", return_value=root / "share"):
+            # Pretend a system Electron exists so the test never reaches the download / AppArmor check,
+            # which depends on the machine running it (the CI runner blocks unprivileged user namespaces).
+            with patch.object(setup, "_share_dir", return_value=root / "share"), \
+                    patch.object(setup.shutil, "which", return_value="/usr/bin/electron"):
                 setup._prepare_electron(source, root, "none", lambda _message: None)
             self.assertEqual((root / "share/electron/titlebar").read_text(), "none")
 
