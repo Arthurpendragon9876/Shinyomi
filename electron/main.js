@@ -6,6 +6,10 @@ const path = require('path'), fs = require('fs'), os = require('os'), http = req
 // The installer writes "system" or "none" (default) to the file `titlebar` beside this one.
 const systemFrame = () => { try { return fs.readFileSync(path.join(__dirname, 'titlebar'), 'utf8').trim() === 'system' } catch { return false } }
 
+// System title bar: under XWayland a compositor without server-side decorations (Hyprland, sway, niri...) draws nothing.
+// As a native Wayland client Chromium draws its own title bar there, so ask for that before the app starts.
+if (systemFrame() && process.platform === 'linux' && process.env.WAYLAND_DISPLAY) app.commandLine.appendSwitch('ozone-platform', 'wayland')
+
 app.setName('shinyomi')
 app.setPath('userData', path.join(app.getPath('appData'), 'ShinYomi-shell'))
 
