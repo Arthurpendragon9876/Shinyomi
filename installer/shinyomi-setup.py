@@ -31,17 +31,17 @@ def download(url, dest, what, sha=None):
     if sha and h.hexdigest() != sha:
         raise RuntimeError(f"{what} failed its checksum. Try again.")
 
-def bundle(tmp):
+def bundle(tmp, shell):
     """Returns the unpacked release folder."""
     archive = BUNDLE
     if not archive:
-        name = f"shinyomi-linux-{ARCH}.tar.gz"
+        name = f"shinyomi-linux-{ARCH}-{shell}.tar.gz"
         STATE["step"] = "Looking for the newest release"
         with get(f"https://api.github.com/repos/{REPO}/releases") as r:
             releases = json.load(r)
         assets = next((a for rel in releases if not rel["draft"] for a in [{x["name"]: x["browser_download_url"] for x in rel["assets"]}] if name in a), None)
         if not assets:
-            raise RuntimeError(f"No release of {REPO} has {name} yet.")
+            raise RuntimeError(f"No {shell} package for Linux {ARCH} is available in a published release yet.")
         sha = get(assets[name + ".sha256"]).read().decode().split()[0] if name + ".sha256" in assets else None
         archive = tmp / name
         download(assets[name], archive, "ShinYomi", sha)
@@ -99,7 +99,7 @@ def install(c):
             args += ["--autostart" if c.get("autostart") else "--no-autostart"]
         with tempfile.TemporaryDirectory() as d:
             tmp = Path(d)
-            src = bundle(tmp)
+            src = bundle(tmp, shell)
             if shell == "electron":
                 electron(src, "system" if c.get("titlebar") == "system" else "none", tmp)
             STATE.update(step="Installing", pct=100)

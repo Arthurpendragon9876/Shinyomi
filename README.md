@@ -53,13 +53,13 @@ The Python setup wizard lets you choose **Host** (this computer runs the server)
 python3 installer/shinyomi-setup.py
 ```
 
-It opens a local setup page in an available browser. The wizard needs Python 3 with `tarfile.data_filter` support; it checks for this before running. By default it downloads a matching Linux archive from the latest published GitHub release, so that download option requires a release asset to exist. To use an archive you already have instead:
+The lightweight wizard opens in an available browser app window (or a normal browser tab as a fallback); it does not bundle Electron. The published `installer.zip` contains the same script and can be run with `python3 shinyomi-setup.py` after extraction. The wizard needs Python 3 with `tarfile.data_filter` support; it checks for this before running. By default it downloads the Linux x64 package matching the chosen window from the latest published GitHub release. To use a pre-downloaded native-window package instead:
 
 ```bash
-python3 installer/shinyomi-setup.py --bundle shinyomi-linux-x64.tar.gz
+python3 installer/shinyomi-setup.py --bundle shinyomi-linux-x64-native.tar.gz
 ```
 
-Use `--no-window` to print the local setup URL without opening a browser. The Electron choice downloads its runtime if Electron is not already installed; on systems that restrict unprivileged user namespaces, install Electron through your package manager or choose another window type.
+Use `--no-window` to print the local setup URL without opening a browser. The Electron app package includes the ShinYomi Electron shell; the wizard downloads the Electron runtime if Electron is not already installed. On systems that restrict unprivileged user namespaces, install Electron through your package manager or choose another window type.
 
 Everything else about the server (LAN access, passwords, using a remote server, and what is ported) is in [docs/SERVER.md](docs/SERVER.md).
 
