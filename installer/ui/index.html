@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Set up ShinYomi</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="header">
+        <div class="mark" aria-hidden="true">S</div>
+        <div>
+          <p class="eyebrow">SHINYOMI</p>
+          <h1>Set up your app</h1>
+          <p class="lead">Choose how you want to use ShinYomi on this computer.</p>
+        </div>
+      </header>
+
+      <form id="setup-form">
+        <fieldset>
+          <legend>What is this computer?</legend>
+          <div class="cards two">
+            <label class="choice">
+              <input type="radio" name="role" value="host" checked>
+              <span class="choice-title">Host</span>
+              <span class="choice-copy">Keep your library here and share it with your devices.</span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="role" value="client">
+              <span class="choice-title">Client</span>
+              <span class="choice-copy">Connect to a ShinYomi server already running elsewhere.</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div id="server-field" class="field" hidden>
+          <label for="server-url">Server address</label>
+          <input id="server-url" name="server-url" type="url" placeholder="http://192.168.1.20:7802">
+          <p class="hint">Enter the address shown in ShinYomi on your host computer.</p>
+        </div>
+
+        <fieldset>
+          <legend>Choose a window</legend>
+          <div class="cards three">
+            <label class="choice">
+              <input type="radio" name="shell" value="native" checked>
+              <span class="window-preview native" aria-hidden="true"><i></i><b></b></span>
+              <span class="choice-title">App window</span>
+              <span class="choice-copy">Uses Chromium already installed on your computer.</span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="shell" value="electron">
+              <span class="window-preview electron" aria-hidden="true"><i></i><b></b></span>
+              <span class="choice-title">Electron</span>
+              <span class="choice-copy">A separate app window. Downloads Electron if needed.</span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="shell" value="browser">
+              <span class="window-preview browser" aria-hidden="true"><i></i><b></b></span>
+              <span class="choice-title">Browser tab</span>
+              <span class="choice-copy">Opens in a normal tab in your default browser.</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div id="titlebar-field" class="field" hidden>
+          <label for="titlebar">Electron title bar</label>
+          <select id="titlebar" name="titlebar">
+            <option value="none">ShinYomi controls</option>
+            <option value="system">System title bar</option>
+          </select>
+        </div>
+
+        <label id="autostart-field" class="toggle">
+          <input id="autostart" type="checkbox" checked>
+          <span>
+            <strong>Start ShinYomi when I log in</strong>
+            <small>Recommended for a host computer.</small>
+          </span>
+        </label>
+
+        <div class="actions">
+          <button id="install-button" type="submit">Install ShinYomi</button>
+          <p class="hint">Downloads are checksum-verified before installation.</p>
+        </div>
+      </form>
+
+      <section id="result" class="result" aria-live="polite" hidden>
+        <div id="spinner" class="spinner" aria-hidden="true"></div>
+        <h2 id="result-title">Preparing installation</h2>
+        <p id="result-copy">This may take a few minutes.</p>
+        <pre id="result-details" hidden></pre>
+        <div id="result-actions" class="actions" hidden>
+          <button id="open-button" type="button">Open ShinYomi</button>
+          <button id="close-button" class="secondary" type="button">Close</button>
+        </div>
+        <button id="back-button" class="secondary" type="button" hidden>Back</button>
+      </section>
+
+      <footer>ShinYomi installer · Linux</footer>
+    </main>
+  </body>
+</html>

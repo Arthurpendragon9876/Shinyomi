@@ -1,11 +1,13 @@
-name: Linux build
+name: Linux release
 
-# Builds the server binary for Linux x64 and packs it with the UI and extension engine.
-# Manual run, or push a tag such as v0.5.0 (it must match the version in crates/app/Cargo.toml).
+# Builds the server and the three Linux window variants. A v* tag publishes a release.
 on:
   workflow_dispatch:
   push:
     tags: ['v*']
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -14,6 +16,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - name: Install Tauri build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl file libssl-dev libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev patchelf wget
       - name: Check the tag matches the version
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
@@ -21,21 +27,56 @@ jobs:
           if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match crates/app/Cargo.toml version $VERSION"; exit 1
           fi
+          SETUP_VERSION=$(grep -m1 '^version' installer/Cargo.toml | cut -d'"' -f2)
+          if [ "$SETUP_VERSION" != "$VERSION" ]; then
+            echo "::error::Installer version $SETUP_VERSION does not match app version $VERSION"; exit 1
+          fi
       - run: cargo build --release
-      - name: Pack
+      - name: Build the Tauri installer
+        run: cargo build --manifest-path installer/Cargo.toml --release --locked
+      - name: Pack Linux window variants
         run: |
           mkdir -p dist/shinyomi
           cp target/release/shinyomi dist/shinyomi/
           cp -r renderer extjs packaging build dist/shinyomi/
           cp LICENSE README.md THIRD_PARTY_NOTICES.md dist/shinyomi/
-          tar -C dist -czf shinyomi-linux-x64.tar.gz shinyomi
+          for window in native browser; do
+            tar -C dist -czf "shinyomi-linux-x64-${window}.tar.gz" shinyomi
+          done
+          cp -r electron dist/shinyomi/electron
+          tar -C dist -czf shinyomi-linux-x64-electron.tar.gz shinyomi
+          for package in shinyomi-linux-x64-*.tar.gz; do
+            sha256sum "$package" > "$package.sha256"
+          done
+          install -m 755 installer/target/release/shinyomi-setup shinyomi-setup-linux-x64
+          sha256sum shinyomi-setup-linux-x64 > shinyomi-setup-linux-x64.sha256
+          python3 - <<'PY'
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          with ZipFile("installer.zip", "w", ZIP_DEFLATED) as archive:
+              archive.write("shinyomi-setup-linux-x64", "shinyomi-setup")
+          PY
+          sha256sum installer.zip > installer.zip.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: shinyomi-linux-x64
-          path: shinyomi-linux-x64.tar.gz
-      - name: Publish pre-release
+          name: shinyomi-linux-release
+          path: |
+            installer.zip
+            installer.zip.sha256
+            shinyomi-setup-linux-x64
+            shinyomi-setup-linux-x64.sha256
+            shinyomi-linux-x64-*.tar.gz
+            shinyomi-linux-x64-*.tar.gz.sha256
+      - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: shinyomi-linux-x64.tar.gz
+          name: ShinYomi ${{ github.ref_name }} Alpha
+          files: |
+            installer.zip
+            installer.zip.sha256
+            shinyomi-setup-linux-x64
+            shinyomi-setup-linux-x64.sha256
+            shinyomi-linux-x64-*.tar.gz
+            shinyomi-linux-x64-*.tar.gz.sha256
           prerelease: true

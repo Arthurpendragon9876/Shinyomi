@@ -1,4 +1,5 @@
 target/
+installer/gen/
 node_modules/
 extjs/node_modules/
 *.log
