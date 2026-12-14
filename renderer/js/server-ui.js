@@ -46,8 +46,8 @@ export function serverPane() {
         inst.desktop && h('button', { class: 'btn danger', onclick: () => confirm('Remove the launcher and service? Your data stays.') && run(async () => { const r = await api('server:uninstall'); if (r.stopping) { box.replaceChildren(h('p', { class: 'note' }, 'Uninstalled. The installed server is stopping, so this window will stop working. Your library data and settings were not touched. You can close it.')); box.dataset.gone = '1' } return r.log.join('\n') }, (log) => (alert(log), 'Removed')) }, 'Uninstall'))))
       out.push(row('Start server when I log in', inst.systemd ? 'Applied the next time you install or reinstall.' : 'systemd user services were not found; an autostart entry is used instead.', sw(c.autostart, (v) => set({ autostart: v }, 'Saved. Reinstall to apply.'))))
     }
-    const mode = c.windowMode === 'browser' ? 'browser' : 'native'
-    const modes = [['native', 'App window (no tabs, native Wayland window)'], ['browser', 'Normal browser tab']]
+    const mode = ['browser', 'tabs', 'electron'].includes(c.windowMode) ? c.windowMode : 'native'
+    const modes = [['native', 'App window, maximized (no tabs)'], ['tabs', 'Browser window, maximized (with tabs)'], ['electron', 'Electron window'], ['browser', 'Normal browser tab']]
     out.push(row('Window type', mode === 'browser' ? 'ShinYomi opens as a tab in your default browser.' : (st.browsers.length ? 'ShinYomi opens in its own window using your installed browser as the engine: no tabs or address bar, and a real Wayland window on Wayland sessions.' : 'No Chromium-based browser found. Install Chromium, Brave, Chrome, Vivaldi or Edge for the app window; until then your default browser is used.'),
       h('select', { class: 'input', style: { width: 'auto', minWidth: 250 }, onchange: (e) => set({ windowMode: e.target.value }, 'Saved. Applies the next time you open the app.') }, modes.map(([v, l]) => h('option', { value: v, selected: v === mode }, l)))))
     if (mode === 'native') {

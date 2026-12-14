@@ -85,7 +85,9 @@ pub fn apply_remotes(st: &mut Inner, replicas: &[Value], is_joining: bool) -> us
 fn key_str(v: &Value) -> String { js_str(v) }
 
 fn write(st: &mut Inner, sec: &str, r: &Value) {
-    let (key, v, data) = (key_str(&r["key"]), r["v"].clone(), r["data"].clone());
+    let (key, v, mut data) = (key_str(&r["key"]), r["v"].clone(), r["data"].clone());
+    // a repaired cover survives an incoming row that still carries the dead address
+    if matches!(sec, "favourites" | "history") { if let Some(c) = st.meta["coverFix"][&key].as_str() { data["cover"] = json!(c); } }
     if let Some(t) = tomb_table(sec) { if let Some(o) = st.meta["tomb"][t].as_object_mut() { o.shift_remove(&key); } }
     let with = |field: &str| { let mut d = data.as_object().cloned().unwrap_or_default(); d.insert(field.into(), v.clone()); Value::Object(d) };
     match sec {

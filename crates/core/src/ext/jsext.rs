@@ -156,6 +156,12 @@ impl JsExt {
         lock(&self.hdr_cache).insert(key, h.clone());
         h
     }
+    /// The same cover through this source's image proxy (its headers), or None when there is nothing to change.
+    pub fn cover_for(&self, id: &str, u: &str) -> Option<String> {
+        let m = self.get(id).ok()?;
+        let out = self.cover(&m, u, &self.image_headers(&m));
+        (!out.is_empty() && out != u).then_some(out)
+    }
     fn cover(&self, m: &Value, u: &str, h: &Value) -> String { if u.is_empty() { String::new() } else { (self.proxy)(&abs(u, m["info"]["baseUrl"].as_str().unwrap_or("")), Some(h)) } }
 
     pub fn browse(&self, id: &str, kind: &str, query: &str, page: i64, filters: &Value) -> Res<Value> {

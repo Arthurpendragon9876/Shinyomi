@@ -359,6 +359,7 @@ impl Ctx {
                     },
                     None => R::new(404, "Not found"),
                 },
+                "/manifest.webmanifest" => R::new(200, r##"{"name":"ShinYomi","short_name":"ShinYomi","id":"/","start_url":"/","display":"standalone","background_color":"#0e0e12","theme_color":"#0e0e12","icons":[{"src":"/assets/icon.png","sizes":"512x512","type":"image/png"}]}"##).with("Content-Type", "application/manifest+json"),
                 "/__shim.js" => R::new(200, self.shim(&who.csrf)).with("Content-Type", "text/javascript").with("Cache-Control", "no-store"),
                 "/stream" | "/proxy" => {
                     let target = qs(&url, "u").unwrap_or_default();

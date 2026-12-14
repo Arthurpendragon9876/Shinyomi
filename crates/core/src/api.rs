@@ -49,6 +49,16 @@ fn s<'a>(a: &'a Value, k: &str) -> &'a str { a.get(k).and_then(|v| v.as_str()).u
 fn num(v: &Value) -> Option<f64> { v.as_f64().or_else(|| v.as_str().and_then(|t| t.trim().parse().ok())) }
 fn n(a: &Value, k: &str) -> Option<f64> { a.get(k).and_then(num) }
 fn id_str(v: &Value) -> String { match v { Value::String(t) => t.clone(), Value::Number(x) => x.to_string(), _ => String::new() } }
+/// A source title's id carries its cover address, so the same title can be known under more than one id (a repaired or custom cover changes it).
+/// When nothing is saved under this id, the newest progress saved under another id of the same source and address is used.
+fn same_title_progress(progress: &Map<String, Value>, id: &str) -> Option<Value> {
+    let r = crate::sync::bridge::src_ref(id)?;
+    let (s, u) = (r["s"].as_str()?, r["u"].as_str()?);
+    progress.iter().filter_map(|(k, v)| {
+        let o = crate::sync::bridge::src_ref(k.strip_prefix("src:")?)?;
+        (o["s"].as_str() == Some(s) && o["u"].as_str() == Some(u)).then(|| v.clone())
+    }).max_by_key(|v| v["updatedAt"].as_i64().unwrap_or(0))
+}
 fn is_src(id: &Value) -> bool { id.as_str().map(|t| t.starts_with("src-") || t.starts_with("meta-")).unwrap_or(false) }
 fn mode_of(a: &Value) -> &str { a.get("mode").and_then(|m| m.as_str()).unwrap_or("anime") }
 fn str_list(v: Option<&Value>) -> Vec<String> { v.and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_string)).collect()).unwrap_or_default() }
@@ -277,7 +287,7 @@ impl Api {
             "anilist:entry" => {
                 let media_id = a.get("mediaId").cloned().unwrap_or(Value::Null);
                 if is_src(&media_id) {
-                    let p = st.lock().progress.get(&format!("src:{}", id_str(&media_id))).cloned();
+                    let p = { let g = st.lock(); let id = id_str(&media_id); g.progress.get(&format!("src:{id}")).cloned().or_else(|| same_title_progress(&g.progress, &id)) };
                     return Ok(json!({ "data": p.map(|p| extend(json!({ "mediaId": media_id }), &p)) }));
                 }
                 if self.is_demo() { return Ok(json!({ "data": self.with_demo_list(ty_of(a), |l| l.iter().find(|e| e["mediaId"] == media_id).cloned()) })); }
@@ -430,6 +440,61 @@ impl Api {
                 let mut g = st.lock();
                 g.set_categories(clean);
                 json!({ "categories": g.favourites["categories"] })
+            }
+            // Imported (Android) covers are plain addresses that hotlink-protected hosts refuse; send them through the source's image proxy.
+            "cover:refresh" => {
+                let by_al: HashMap<String, String> = { let g = st.lock(); let mut m = HashMap::new(); for k in g.links.keys() { if let Some((sid, al)) = k.strip_prefix("src:ext:").and_then(|r| r.rsplit_once(':')) { m.entry(al.to_string()).or_insert(sid.to_string()); } } m };
+                let source_of = |id: &Value| -> Option<String> {
+                    let ids = match id { Value::String(x) => x.clone(), o => o.to_string() };
+                    if ids.starts_with("src-") { return crate::sync::bridge::src_ref(&ids)?["s"].as_str().map(|x| x.to_string()); }
+                    by_al.get(&ids).cloned()
+                };
+                // collect under the lock, ask the extensions without it
+                let todo: Vec<(&'static str, String, String, String)> = {
+                    let g = st.lock();
+                    let mut v = vec![];
+                    for (k, d) in g.favourites["items"].as_object().into_iter().flatten() { if let (Some(c), Some(sid)) = (d["cover"].as_str().filter(|c| !c.is_empty()), source_of(&d["id"])) { v.push(("fav", k.clone(), sid, c.to_string())); } }
+                    for (k, d) in g.history.iter() { if let (Some(c), Some(sid)) = (d["cover"].as_str().filter(|c| !c.is_empty()), source_of(&d["id"])) { v.push(("hist", k.clone(), sid, c.to_string())); } }
+                    v
+                };
+                let found: Vec<(&'static str, String, String)> = todo.into_iter().filter_map(|(w, k, sid, c)| self.ext.cover_for(&sid, &c).map(|n| (w, k, n))).collect();
+                let changed = found.len();
+                if changed > 0 {
+                    let mut g = st.lock();
+                    for (w, k, n) in found {
+                        if w == "fav" { if let Some(d) = g.favourites["items"].get_mut(&k) { d["cover"] = json!(n); } } else if let Some(d) = g.history.get_mut(&k) { d["cover"] = json!(n); }
+                    }
+                    g.mark_dirty("favourites"); g.mark_dirty("history");
+                }
+                json!({ "changed": changed })
+            }
+            // A cover died (its source was removed) or the person linked another source: take the cover from a linked source, as Android
+            // does, and write it to the Favourites (all categories) and History rows alike.
+            "cover:recover" => {
+                let key = s(a, "key").to_string();
+                let id = key.split_once(':').map(|x| x.1.to_string()).unwrap_or_default();
+                let mut cover = s(a, "cover").to_string();
+                if cover.is_empty() && !id.is_empty() {
+                    let (title, linked) = {
+                        let g = st.lock();
+                        let title = g.favourites["items"][&key]["title"].as_str().or_else(|| g.history.get(&key).and_then(|h| h["title"].as_str())).unwrap_or("").to_string();
+                        let preferred = g.links.get(&format!("src:ext:auto:{id}")).and_then(|v| v.as_str()).unwrap_or("").to_string();
+                        let suffix = format!(":{id}");
+                        let mut linked: Vec<(String, String)> = g.links.iter().filter_map(|(k, v)| {
+                            let sid = k.strip_prefix("src:ext:")?.strip_suffix(&suffix)?;
+                            (sid != "auto").then(|| Some((sid.to_string(), v.as_str()?.to_string())))?
+                        }).collect();
+                        linked.sort_by_key(|(sid, _)| *sid != preferred);
+                        (title, linked)
+                    };
+                    for (sid, url) in linked {
+                        let Ok(d) = self.ext.detail(&json!({ "sourceId": sid, "media": { "title": title, "url": url, "cover": "" } })) else { continue };
+                        if let Some(c) = d["cover"].as_str().filter(|c| !c.is_empty()) { cover = c.to_string(); break; }
+                    }
+                }
+                if cover.is_empty() { return Ok(json!({ "cover": null })); }
+                st.lock().set_cover(&key, &cover);
+                json!({ "cover": cover })
             }
             "history:list" => {
                 let mut v: Vec<Value> = st.lock().history.values().cloned().collect();

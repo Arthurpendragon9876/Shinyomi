@@ -15,7 +15,7 @@ fn main() {
     let cmd = args.first().map(|s| s.as_str()).filter(|s| !s.starts_with('-')).unwrap_or("serve");
     let rest: Vec<String> = if cmd == "serve" && args.first().map(|s| s.starts_with('-')).unwrap_or(true) { args.clone() } else { args.iter().skip(1).cloned().collect() };
     match cmd {
-        _ if cmd != "install" && cmd != "config" && args.iter().any(|a| a == "--browser" || a == "--native") => launcher::open(&dir, &rest),
+        _ if cmd != "install" && cmd != "config" && args.iter().any(|a| a == "--browser" || a == "--native" || a == "--electron" || a == "--tabs") => launcher::open(&dir, &rest),
         "serve" => server::run(dir, args),
         "open" => launcher::open(&dir, &rest),
         "install" => cli::install_cmd(&dir, &rest),

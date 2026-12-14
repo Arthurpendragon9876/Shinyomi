@@ -14,6 +14,8 @@ use base64::Engine;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+/// Bump when `apply` learns something new, so Android files already merged are read once more.
+pub const REV: i64 = 4;
 pub const SCHEMA: i64 = 3;
 pub const SUFFIX: &str = "-android";
 const ANILIST: i64 = 2;
@@ -29,6 +31,8 @@ pub fn android_id(source: &str, url: &str) -> i64 { (java_hash(&format!("{source
 fn plain_id(s: &str) -> bool { !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') }
 /// Android source name for a desktop source id, if there is one (Mangayomi sources do not exist on Android).
 pub fn source_name(source_id: &str, mode: &str) -> Option<String> {
+    // a source only Android has (CloudStream, metadata, …): kept by name so the title goes back unchanged
+    if let Some(name) = source_id.strip_prefix("android:") { return Some(name.to_string()); }
     if let Some(p) = source_id.strip_prefix("lnr-") { return (mode == "novel" && plain_id(p)).then(|| format!("LN_{p}")); }
     if source_id.starts_with("mgy-") || source_id.is_empty() || !source_id.chars().all(|c| c.is_ascii_digit()) { return None; }
     Some(if mode == "anime" { format!("ANIME_{source_id}") } else { format!("MIHON_{source_id}") })
@@ -46,7 +50,7 @@ fn tag_to_android(t: Option<&str>) -> Value { match t { Some("any") => json!("AN
 fn b64() -> base64::engine::GeneralPurpose { base64::engine::general_purpose::URL_SAFE_NO_PAD }
 /// The desktop's id for a title opened straight from a source (`srcId` in the renderer).
 pub fn src_id(source: &str, url: &str, title: &str, cover: &str) -> String { format!("src-{}", b64().encode(json!({ "s": source, "u": url, "t": title, "c": cover }).to_string())) }
-fn src_ref(id: &str) -> Option<Value> { serde_json::from_slice(&b64().decode(id.strip_prefix("src-")?).ok()?).ok() }
+pub fn src_ref(id: &str) -> Option<Value> { serde_json::from_slice(&b64().decode(id.strip_prefix("src-")?).ok()?).ok() }
 
 fn sv(v: &Value) -> &str { v.as_str().unwrap_or("") }
 fn n(v: &Value) -> i64 { v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)).unwrap_or(0) }
@@ -170,6 +174,9 @@ pub fn apply(st: &mut Inner, replicas: &[Value], is_joining: bool) -> usize {
         let id = n(&m["id"]);
         if manga.get(&id).map(|k| n(&m["details_updated_at"]) > n(&k["details_updated_at"])).unwrap_or(true) { manga.insert(id, m.clone()); }
     } }
+    for r in replicas { for p in r["manga_prefs"].as_array().into_iter().flatten() {
+        if let (Some(c), Some(m)) = (p["cover_url"].as_str().filter(|c| c.starts_with("http")), manga.get_mut(&n(&p["manga_id"]))) { m["cover_url"] = json!(c); }
+    } }
     // AniList links: manga id -> scrobbling record (newest version wins)
     let mut scrob: HashMap<i64, Value> = HashMap::new();
     for r in replicas { for s in r["scrobblings"].as_array().into_iter().flatten() {
@@ -178,6 +185,12 @@ pub fn apply(st: &mut Inner, replicas: &[Value], is_joining: bool) -> usize {
         if scrob.get(&id).map(|k| n(&s["v"]) >= n(&k["v"])).unwrap_or(true) { scrob.insert(id, s.clone()); }
     } }
     let mut changed = 0;
+
+    let recovered: HashMap<i64, String> = manga.iter().filter_map(|(id, m)| {
+        let old = st.meta["bridge"]["manga"][id.to_string()]["cover_url"].as_str()?;
+        let new = sv(&m["cover_url"]);
+        (!new.is_empty() && new != old).then(|| (*id, new.to_string()))
+    }).collect();
 
     // remember Android's own rows so a later upload re-sends them as they were
     for (id, m) in &manga { st.meta["bridge"]["manga"][id.to_string()] = m.clone(); }
@@ -188,6 +201,17 @@ pub fn apply(st: &mut Inner, replicas: &[Value], is_joining: bool) -> usize {
     let mut cats: Vec<Value> = st.favourites["categories"].as_array().cloned().unwrap_or_default();
     let mut dead_cats: HashSet<String> = HashSet::new();
     let mut touched = false;
+    // newest "alive" version of each category across Android devices: a deletion older than this was undone
+    let mut alive: HashMap<String, i64> = HashMap::new();
+    for r in replicas { for c in r["categories"].as_array().into_iter().flatten().filter(|c| n(&c["deleted_at"]) == 0) { let e = alive.entry(sv(&c["uid"]).to_string()).or_insert(0); *e = (*e).max(n(&c["v"])); } }
+    for r in replicas { for t in r["tombstones"].as_array().into_iter().flatten().filter(|t| sv(&t["table"]) == "categories") {
+        let uid = sv(&t["key"]);
+        if alive.get(uid).map(|v| *v > n(&t["v"])).unwrap_or(false) { continue; }
+        dead_cats.insert(uid.to_string());
+        let before = cats.len();
+        cats.retain(|x| sv(&x["id"]) != uid);
+        if cats.len() != before { touched = true; changed += 1; }
+    } }
     for r in replicas {
         let tomb: HashMap<&str, i64> = r["tombstones"].as_array().into_iter().flatten().filter(|t| sv(&t["table"]) == "categories").map(|t| (sv(&t["key"]), n(&t["v"]))).collect();
         for c in r["categories"].as_array().into_iter().flatten() {
@@ -203,7 +227,12 @@ pub fn apply(st: &mut Inner, replicas: &[Value], is_joining: bool) -> usize {
                 touched = true;
             }
             let pos = cats.iter().position(|x| sv(&x["id"]) == uid);
-            if dead { if let Some(p) = pos { if n(&c["v"]) > v_cat { cats.remove(p); touched = true; changed += 1; } } dead_cats.insert(uid); continue; }
+            if dead {
+                if alive.get(&uid).map(|v| *v > n(&c["v"])).unwrap_or(false) { continue; }
+                if let Some(p) = pos { cats.remove(p); touched = true; changed += 1; }
+                dead_cats.insert(uid); continue;
+            }
+            if dead_cats.contains(&uid) { continue; }
             match pos {
                 None => { let mut o = json!({ "id": uid, "name": title }); if let Some(t) = tag { o["tag"] = json!(t); } cats.push(o); touched = true; changed += 1; }
                 Some(p) if n(&c["v"]) > v_cat => {
@@ -216,18 +245,44 @@ pub fn apply(st: &mut Inner, replicas: &[Value], is_joining: bool) -> usize {
             }
         }
     }
+    let newest = |r: &&Value| r["categories"].as_array().into_iter().flatten().map(|c| n(&c["v"])).max().unwrap_or(0);
+    let mut cat_v = v_cat;
+    if let Some(r) = replicas.iter().max_by_key(newest) {
+        cat_v = cat_v.max(newest(&r));
+        if is_joining || newest(&r) > v_cat || st.meta["bridge"]["rev"] != json!(REV) {
+            let order: HashMap<&str, i64> = r["categories"].as_array().into_iter().flatten().map(|c| (sv(&c["uid"]), n(&c["sort_key"]))).collect();
+            let before = cats.clone();
+            cats.sort_by_key(|c| order.get(sv(&c["id"])).copied().unwrap_or(i64::MAX));
+            if before != cats { touched = true; changed += 1; }
+        }
+    }
     if cats.is_empty() { cats.push(json!({ "id": "default", "name": "Favourites" })); }
     if touched {
         st.favourites["categories"] = Value::Array(cats.clone());
         let ids: HashSet<String> = cats.iter().map(|c| sv(&c["id"]).to_string()).collect();
         if let Some(items) = st.favourites["items"].as_object_mut() { for it in items.values_mut() { if let Some(a) = it["cats"].as_array_mut() { a.retain(|x| x.as_str().map(|s| ids.contains(s)).unwrap_or(false)); } } }
+        st.meta["catV"] = json!(cat_v);
         st.mark_dirty("favourites"); st.mark_dirty("syncmeta");
     }
     let known: HashSet<String> = cats.iter().map(|c| sv(&c["id"]).to_string()).collect();
 
     // titles
+    // novel extensions and streaming sources don't say what they are by name, but their category's type does
+    let mut tag_mode: HashMap<String, &'static str> = HashMap::new();
+    for r in replicas { for c in r["categories"].as_array().into_iter().flatten() {
+        let mode = match c["media_tag"].as_str() { Some("NOVEL") => "novel", Some("ANIME") | Some("TV_MOVIES") => "anime", Some("MANGA") => "manga", _ => continue };
+        tag_mode.insert(sv(&c["uid"]).to_string(), mode);
+    } }
+    let mut hint: HashMap<i64, &'static str> = HashMap::new();
+    for r in replicas { for f in r["favourites"].as_array().into_iter().flatten().filter(|f| n(&f["deleted_at"]) == 0) {
+        if let Some(mode) = tag_mode.get(sv(&f["category"])) { hint.insert(n(&f["manga_id"]), mode); }
+    } }
     let key_of = |m: &Value| -> Option<(String, Value, Option<(String, String)>)> {
-        let (sid, mode) = match source_from_name(sv(&m["source"])) { Some((s, mo)) => (Some(s), mo), None => (None, "manga") };
+        let name = sv(&m["source"]);
+        let (sid, mode) = match source_from_name(name) {
+            Some((s, mo)) => (Some(s), hint.get(&n(&m["id"])).copied().unwrap_or(mo)),
+            None => ((!name.is_empty() && name != "LOCAL" && name != "UNKNOWN").then(|| format!("android:{name}")), hint.get(&n(&m["id"])).copied().unwrap_or(if name.starts_with("LN_") { "novel" } else { "manga" })),
+        };
         let id = n(&m["id"]);
         if let Some(s) = scrob.get(&id) { let al = n(&s["target_id"]); return Some((format!("{mode}:{al}"), json!(al), sid.map(|s| (format!("src:ext:{s}:{al}"), sv(&m["url"]).to_string())))); }
         let sid = sid?;
@@ -258,17 +313,37 @@ pub fn apply(st: &mut Inner, replicas: &[Value], is_joining: bool) -> usize {
         if let Some((lk, url)) = link { if seen_links.insert(lk.clone()) { push(&mut native, "links", json!({ "key": lk, "v": *v, "data": url })); } }
         if live.is_empty() { push(&mut native, "tombstones", json!({ "table": "favourites", "key": key, "v": v })); continue; }
         let mode = split_key(&key).0.to_string();
+        let rest = split_key(&key).1.to_string();
+        for other in ["manga", "anime", "novel"].iter().filter(|o| **o != mode) {
+            if let Some(items) = st.favourites["items"].as_object_mut() { if items.shift_remove(&format!("{other}:{rest}")).is_some() { st.mark_dirty("favourites"); changed += 1; } }
+        }
         push(&mut native, "favourites", json!({ "key": key, "v": v, "data": { "key": key, "mode": mode, "id": did, "title": m["title"], "cover": m["cover_url"], "cats": live, "at": v, "av": v, "created": created } }));
     }
+    // Android's replica version (`v`) moves when a row is merely synced or rewritten, so it is not when you read something. The time shown (and used
+    // as the version) is the row's own `updated_at` whenever it has one; `real` remembers it so rows imported with a wrong time can be corrected below.
+    let mut real: HashMap<String, i64> = HashMap::new();
     for r in replicas { for h in r["history"].as_array().into_iter().flatten() {
         let id = n(&h["manga_id"]);
         let Some(m) = manga.get(&id) else { continue };
         let Some((key, did, link)) = key_of(m) else { continue };
-        let v = if n(&h["v"]) > 0 { n(&h["v"]) } else { n(&h["updated_at"]) };
+        let ua = n(&h["updated_at"]);
+        let v = if n(&h["v"]) > 0 { n(&h["v"]) } else { ua };
         if let Some((lk, url)) = link { if seen_links.insert(lk.clone()) { push(&mut native, "links", json!({ "key": lk, "v": v, "data": url })); } }
         if n(&h["deleted_at"]) != 0 { push(&mut native, "tombstones", json!({ "table": "history", "key": key, "v": v })); continue; }
+        let shown = if ua > 0 { ua } else { v };
+        let e = real.entry(key.clone()).or_insert(0); *e = (*e).max(shown);
         let mode = split_key(&key).0.to_string();
-        push(&mut native, "history", json!({ "key": key, "v": v, "data": { "key": key, "mode": mode, "id": did, "title": m["title"], "cover": m["cover_url"], "number": null, "label": FROM_ANDROID, "count": 1, "at": v } }));
+        // Reading progress of a title that is not tracked on AniList: Android keeps it as the share of the chapters read, so chapter = share x count
+        if let Some(sid) = did.as_str().filter(|d| d.starts_with("src-")) {
+            let (total, share) = (n(&h["chapters"]), h["percent"].as_f64().unwrap_or(-1.0));
+            let read = (share * total as f64).round() as i64;
+            if total > 0 && share >= 0.0 && read > 0 {
+                let pkey = format!("src:{sid}");
+                let status = st.progress.get(&pkey).and_then(|p| p["status"].as_str()).map(String::from).unwrap_or_else(|| if read >= total { "COMPLETED".into() } else { "CURRENT".into() });
+                push(&mut native, "progress", json!({ "key": pkey, "v": shown, "data": { "status": status, "progress": read } }));
+            }
+        }
+        push(&mut native, "history", json!({ "key": key, "v": shown, "data": { "key": key, "mode": mode, "id": did, "title": m["title"], "cover": m["cover_url"], "number": null, "label": FROM_ANDROID, "count": 1, "at": shown } }));
     } }
     // a deletion on Android of a history row
     for r in replicas { for t in r["tombstones"].as_array().into_iter().flatten().filter(|t| sv(&t["table"]) == "history") {
@@ -279,7 +354,28 @@ pub fn apply(st: &mut Inner, replicas: &[Value], is_joining: bool) -> usize {
     for (id, s) in &scrob { if let Some(m) = manga.get(id) { if let Some((_, _, Some((lk, url)))) = key_of(m) { if seen_links.insert(lk.clone()) { push(&mut native, "links", json!({ "key": lk, "v": n(&s["v"]), "data": url })); } } } }
 
     native["schema"] = json!(1); native["app"] = json!(super::replica::APP);
-    changed += apply_remotes(st, &[native], is_joining);
+    let natives = [native];
+    changed += apply_remotes(st, &natives, is_joining);
+    // A title saved here with no category (an older sync emptied them) ties with Android's copy on version and the empty copy wins the tie,
+    // so it never gets its categories back and no tab shows it. Android's live categories are the truth for such a title.
+    for rec in natives[0]["favourites"].as_array().into_iter().flatten() {
+        let live = &rec["data"]["cats"];
+        if !live.as_array().map(|a| !a.is_empty()).unwrap_or(false) { continue; }
+        if let Some(it) = st.favourites["items"].get_mut(sv(&rec["key"])) {
+            if it["cats"].as_array().map(|a| a.is_empty()).unwrap_or(true) { it["cats"] = live.clone(); it["av"] = rec["v"].clone(); st.mark_dirty("favourites"); changed += 1; }
+        }
+    }
+    for (id, cover) in &recovered {
+        let Some((key, _, _)) = manga.get(id).and_then(|m| key_of(m)) else { continue };
+        if st.favourites["items"].get(&key).is_some() || st.history.contains_key(&key) { st.set_cover(&key, cover); changed += 1; }
+    }
+    st.meta["bridge"]["rev"] = json!(REV);
+    // rows that came from Android earlier with a sync time instead of the real one are put back to the real time
+    let mut fixed = 0;
+    for (k, ua) in &real {
+        if let Some(d) = st.history.get_mut(k) { if sv(&d["label"]) == FROM_ANDROID && n(&d["at"]) > *ua { d["at"] = json!(ua); fixed += 1; } }
+    }
+    if fixed > 0 { st.mark_dirty("history"); changed += fixed; }
     let _ = skipped; // titles Android has that the desktop cannot open (a source it does not have) are simply not brought over
     changed
 }

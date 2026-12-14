@@ -1,5 +1,5 @@
 import { h, icon, S, data, go, errorBox, segmented, clear, setMode } from '../core.js'
-import { carousel, posterCard } from '../components.js'
+import { carousel, posterCard, hero } from '../components.js'
 import { homeRow, activeProvider, catalogueOn, providerLabel, PROVIDERS } from '../metadata.js'
 
 const MODES = [['anime', 'Anime'], ['manga', 'Manga'], ['novel', 'Novels']]
@@ -15,6 +15,10 @@ export async function discover({ params }) {
   const head = h('div', { style: { padding: '0 var(--pad)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 } },
     h('h1', { class: 'page-title', style: { margin: 0 } }, mode === 'anime' ? 'Discover' : mode === 'manga' ? 'Manga' : 'Light novels'),
     h('div', { style: { display: 'flex', gap: 10 } }, segmented(MODES, mode, (m) => setMode(m)), h('button', { class: 'btn', onclick: () => go(`/search?mode=${mode}`) }, icon('search', 18), 'Search & filter')))
+  // Trending banner at the top of Discover; the Trending row below carries on after its 8 titles
+  const heroBox = h('div')
+  const HERO_N = 8
+  const showHero = (items, from) => items.length && heroBox.replaceChildren(hero(items.slice(0, HERO_N).map((media, i) => ({ media, label: `#${i + 1} Trending on ${from}` })), { style: S.settings.bannerStyle, autoRotate: S.settings.autoRotate }))
   const defs = [
     ['Trending', { sort: 'TRENDING_DESC' }], [mode === 'anime' ? 'Airing now' : 'Releasing now', { sort: 'POPULARITY_DESC', status: 'RELEASING' }],
     ['Popular', { sort: 'POPULARITY_DESC' }], ['Top rated', { sort: 'SCORE_DESC' }], ['Upcoming', { sort: 'POPULARITY_DESC', status: 'NOT_YET_RELEASED' }],
@@ -24,13 +28,19 @@ export async function discover({ params }) {
     const rows = [['Trending', 'TRENDING'], [mode === 'anime' ? 'Airing now' : 'Releasing now', 'RECENT'], ['Popular', 'POPULAR']]
     const slots = rows.map(() => h('div'))
     page.append(head, h('p', { class: 'note', style: { padding: '0 var(--pad) 8px' } }, `From ${catalogueOn() ? 'your source catalogue' : PROVIDERS[activeProvider(mode)].name}. Change it with the preferences button in the corner.`), ...slots)
-    rows.forEach(([title, kind], i) => homeRow(kind, mode, 20).then((r) => r.items.length && slots[i].replaceChildren(carousel(title, r.items, { more: () => go(`/search?mode=${mode}`) }))).catch((e) => slots[i].replaceChildren(errorBox(e))))
-    return page
+    rows.forEach(([title, kind], i) => homeRow(kind, mode, 20).then((r) => {
+      if (kind === 'TRENDING') { showHero(r.items, providerLabel(r.from)); r = { ...r, items: r.items.slice(r.items.length > HERO_N ? HERO_N : 0) } }
+      return r.items.length && slots[i].replaceChildren(carousel(title, r.items, { more: () => go(`/search?mode=${mode}`) }))
+    }).catch((e) => slots[i].replaceChildren(errorBox(e))))
+    return h('div', null, heroBox, page)
   }
   const slots = defs.map(() => h('div'))
   page.append(head, ...slots)
-  defs.forEach(([title, q], i) => data('anilist:browse', { mode, perPage: 20, ...q }).then((r) => r.items.length && slots[i].replaceChildren(carousel(title, r.items, { more: () => go(`/search?mode=${mode}&sort=${q.sort}${q.status ? '&status=' + q.status : ''}`) }))).catch((e) => slots[i].replaceChildren(errorBox(e))))
-  return page
+  defs.forEach(([title, q], i) => data('anilist:browse', { mode, perPage: 20, ...q }).then((r) => {
+    if (i === 0) { showHero(r.items, 'AniList'); r = { ...r, items: r.items.slice(r.items.length > HERO_N ? HERO_N : 0) } }
+    return r
+  }).then((r) => r.items.length && slots[i].replaceChildren(carousel(title, r.items, { more: () => go(`/search?mode=${mode}&sort=${q.sort}${q.status ? '&status=' + q.status : ''}`) }))).catch((e) => slots[i].replaceChildren(errorBox(e))))
+  return h("div", null, heroBox, page)
 }
 
 export async function search({ query }) {

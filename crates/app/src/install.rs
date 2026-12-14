@@ -14,7 +14,7 @@ pub struct State { pub systemd: bool, pub service: bool, pub enabled: bool, pub 
 fn home() -> PathBuf { std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| "/tmp".into()) }
 fn xdg(var: &str, rel: &str) -> PathBuf { std::env::var_os(var).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home().join(rel)) }
 fn bin_path() -> PathBuf { home().join(".local/bin/shinyomi") }
-fn share_dir() -> PathBuf { xdg("XDG_DATA_HOME", ".local/share").join("shinyomi") }
+pub fn share_dir() -> PathBuf { xdg("XDG_DATA_HOME", ".local/share").join("shinyomi") }
 fn apps_dir() -> PathBuf { xdg("XDG_DATA_HOME", ".local/share").join("applications") }
 fn unit_path() -> PathBuf { xdg("XDG_CONFIG_HOME", ".config").join("systemd/user/shinyomi.service") }
 fn autostart_path() -> PathBuf { xdg("XDG_CONFIG_HOME", ".config").join("autostart/shinyomi.desktop") }
@@ -114,11 +114,13 @@ pub fn install(data_dir: &Path, o: &InstallOpts) -> Result<Vec<String>, String> 
     // Window type: the choice is kept in server.json, so `shinyomi open` and the launcher agree and Settings can change it later.
     let mut cfg = config::load(data_dir);
     if let Some(m) = &o.window_mode {
-        if !matches!(m.as_str(), "auto" | "native" | "browser") { return Err("window type must be native or browser".into()); }
+        if !matches!(m.as_str(), "auto" | "native" | "tabs" | "electron" | "browser") { return Err("window type must be native or browser".into()); }
         if cfg.window_mode != *m { cfg.window_mode = m.clone(); config::save(data_dir, &cfg).map_err(|e| format!("saving the window type: {e}"))?; }
     }
     log.push(match cfg.window_mode.as_str() {
         "browser" => "Window: a normal tab in your default browser".to_string(),
+        "electron" => "Window: Electron".to_string(),
+        "tabs" => "Window: a maximized browser window with tabs".to_string(),
         _ => match browsers().first() { Some(b) => format!("Window: app window of {b} (no tabs or address bar, a native Wayland window on Wayland sessions)"), None => "Window: no Chromium-based browser found, your default browser will be used. Install Chromium, Brave, Chrome, Vivaldi or Edge for the app window.".to_string() },
     });
 
@@ -143,6 +145,12 @@ pub fn install(data_dir: &Path, o: &InstallOpts) -> Result<Vec<String>, String> 
                     None => log.push("Node.js/npm not found: Mangayomi/LNReader sources will be unavailable (Aniyomi/Mihon still work)".into()),
                 }
             }
+        }
+        // the Electron shell is three small files; Electron itself comes from the system
+        if let Some(e) = crate::launcher::electron_app().filter(|e| !e.starts_with(&share)) {
+            let to = share.join("electron");
+            std::fs::create_dir_all(&to).map_err(|x| format!("copying the Electron shell: {x}"))?;
+            for f in ["main.js", "preload.js", "package.json"] { std::fs::copy(e.join(f), to.join(f)).map_err(|x| format!("copying the Electron shell: {x}"))?; }
         }
         log.push(format!("UI and extension host: {}", share.display()));
         let st = state();

@@ -268,6 +268,14 @@ impl Ext {
 
     // ---- sources -------------------------------------------------------------------------------------------------------
     fn src(&self, id: &str) -> Res<Value> { self.load_installed(false)?.into_iter().find(|x| x["id"] == id).ok_or_else(|| ApiError::new("That source is not installed any more")) }
+    /// An imported cover address, sent through the image proxy with this source's Referer, which is what hotlink-protected image hosts want.
+    pub fn cover_for(&self, sid: &str, raw: &str) -> Option<String> {
+        if raw.is_empty() || raw.starts_with(&self.proxy_prefix) { return None; }
+        if is_js_id(sid) { return self.js.cover_for(sid, raw); }
+        let s = self.src(sid).ok()?;
+        let out = self.proxy_url(raw, Some(&Self::referer(&s)));
+        (out != raw).then_some(out)
+    }
     fn reference(s: &Value) -> Value { json!({ "sourceId": s["id"], "isAnime": s["type"] == "anime" }) }
     fn referer(s: &Value) -> Value { match s["baseUrl"].as_str().filter(|b| !b.is_empty()) { Some(b) => json!({ "Referer": format!("{}/", b.trim_end_matches('/')) }), None => json!({}) } }
     fn item(&self, s: &Value, m: &Value) -> Value {

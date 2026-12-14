@@ -46,7 +46,7 @@ pub fn status(dir: &Path) {
     println!("  running:  {}", if launcher::healthy(c.port) { "yes" } else { "no" });
     println!("  service:  {}", if !st.systemd { "systemd user services unavailable" } else if !st.service { "not installed" } else { if st.active { if st.enabled { "running, starts at login" } else { "running" } } else if st.enabled { "stopped, starts at login" } else { "installed, stopped" } });
     println!("  launcher: {}", if st.desktop { "installed" } else { "not installed (run: shinyomi install)" });
-    println!("  window:   {} ({})", c.window_mode, if c.window_mode == "browser" { "normal browser tab".to_string() } else { format!("app window of {}", c.browser_or_first()) });
+    println!("  window:   {} ({})", c.window_mode, if c.window_mode == "browser" { "normal browser tab".to_string() } else if c.window_mode == "electron" { "Electron window".to_string() } else if c.window_mode == "tabs" { format!("maximized window with tabs of {}", c.browser_or_first()) } else { format!("app window of {}", c.browser_or_first()) });
     println!("  opens:    {}", c.profile);
     for r in &c.remotes { println!("  remote:   {} -> {}", r.name, r.url); }
     if !c.is_loopback_bind() { for a in install::lan_addrs() { println!("  reach it: http://{a}:{}/", c.port); } }
@@ -114,8 +114,8 @@ pub fn install_cmd(dir: &Path, args: &[String]) {
         c.autostart = true;
         if let Err(e) = config::save(dir, &c) { die(&e.to_string()) }
     }
-    let window_mode = launcher::arg(args, "--window").or_else(|| if has("--native") { Some("native".into()) } else if has("--browser") { Some("browser".into()) } else { None });
-    if let Some(m) = &window_mode { if !matches!(m.as_str(), "auto" | "native" | "browser") { die("--window must be native or browser") } }
+    let window_mode = launcher::arg(args, "--window").or_else(|| if has("--native") { Some("native".into()) } else if has("--browser") { Some("browser".into()) } else if has("--electron") { Some("electron".into()) } else if has("--tabs") { Some("tabs".into()) } else { None });
+    if let Some(m) = &window_mode { if !matches!(m.as_str(), "auto" | "native" | "tabs" | "electron" | "browser") { die("--window must be native or browser") } }
     let o = install::InstallOpts { autostart: client.is_none() && (has("--autostart") || has("--lan") || c.autostart) && !has("--no-autostart"), linger: has("--linger"), client, window_mode };
     match install::install(dir, &o) {
         Ok(log) => { for l in log { println!("{l}"); } println!("Done. Start it from your app launcher, or run: shinyomi open"); }
@@ -131,7 +131,7 @@ pub fn help() {
     println!("ShinYomi {v}
 
   shinyomi serve                run the server (default). --host H --port N --data DIR
-  shinyomi open [--server NAME|URL] [--native | --browser]
+  shinyomi open [--server NAME|URL] [--native | --tabs | --electron | --browser]
                                start the server if needed and open it: --native (default) an app window of your Chromium-based browser (no tabs or
                                address bar, a Wayland window on Wayland); --browser a normal tab in your default browser
   shinyomi install [--native | --browser] [--autostart] [--lan] [--linger]
@@ -141,7 +141,7 @@ pub fn help() {
                                launcher only, for a server running elsewhere
   shinyomi uninstall            remove what install created (your data stays)
   shinyomi passwd [--clear]     set the server password (needed before allowing other devices)
-  shinyomi config [show | set KEY VALUE]   host (local|lan|IP) port allowedHosts remoteAdmin localNeedsPassword windowMode (native|browser) browser browserFlags autostart profile
+  shinyomi config [show | set KEY VALUE]   host (local|lan|IP) port allowedHosts remoteAdmin localNeedsPassword windowMode (native|tabs|electron|browser) browser browserFlags autostart profile
   shinyomi remote [list | add NAME URL | rm NAME | default NAME|local]
   shinyomi status", v = env!("CARGO_PKG_VERSION"));
 }

@@ -1,3 +1,4 @@
+import { healCover } from '../ext-ui.js'
 import { h, icon, S, api, go, toast, ago } from '../core.js'
 import { srcRefOf, isSrcId } from '../srcmedia.js'
 
@@ -17,11 +18,12 @@ export async function history() {
     for (const e of items) { const k = dayLabel(e.at); (groups.get(k) || groups.set(k, []).get(k)).push(e) }
     body.replaceChildren(...[...groups.entries()].map(([day, list]) => h('div', null, h('h3', { class: 'h3' }, day),
       list.map((e) => h('div', { class: 'ep-row', onclick: () => go(`/media/${e.mode}/${e.id}`) },
-        h('div', { class: 'th', style: { width: '56px', aspectRatio: '2/3', overflow: 'hidden' } }, e.cover && h('img', { src: e.cover, alt: '', style: { width: '100%', height: '100%', objectFit: 'cover' } })),
+        h('div', { class: 'th', style: { width: '56px', aspectRatio: '2/3', overflow: 'hidden' } }, e.cover && h('img', { src: e.cover, alt: '', onerror: (ev) => healCover(ev.target, e), style: { width: '100%', height: '100%', objectFit: 'cover' } })),
         h('div', { class: 'tx' }, h('b', null, e.title), h('span', null, [e.label || (e.number != null ? `${e.mode === 'anime' ? 'Episode' : 'Chapter'} ${e.number}` : ''), { anime: 'Anime', manga: 'Manga', novel: 'Novel' }[e.mode], new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' · '))),
         h('div', { class: 'st' }, h('button', { class: 'ibtn', title: 'Remove from history', onclick: async (ev) => { ev.stopPropagation(); await api('history:remove', { key: e.key }); items = items.filter((x) => x.key !== e.key); draw() } }, icon('trash', 18))))))))
   }
   draw()
+  api('cover:refresh').then(async (r) => { if (r?.changed) { items = await api('history:list'); draw() } }).catch(() => {})
   return h('div', { class: 'page' },
     h('h1', { class: 'page-title' }, 'History', items.length ? h('button', { class: 'btn danger', style: { marginLeft: 'auto' }, onclick: async () => { if (!confirm('Clear all history?')) return; await api('history:clear'); items = []; draw(); toast('History cleared') } }, icon('trash', 18), 'Clear all') : null),
     body)

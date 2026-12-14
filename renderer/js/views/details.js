@@ -8,6 +8,7 @@ import { watchPage } from './watch.js'
 import { isSrcId, buildSourceMedia, findOnTracker } from '../srcmedia.js'
 import { isMetaId, buildMetaMedia } from '../metadata.js'
 import { favMenu, isFav } from '../library-data.js'
+import { healCover } from '../ext-ui.js'
 import { chaptersPage } from './chapters.js'
 import { novelChaptersPage } from './novel-chapters.js'
 
@@ -139,22 +140,30 @@ function classic({ media, mode, entry, local }) {
   const chars = media.characters?.edges || []
   const tags = (media.tags || []).filter((t) => !t.isMediaSpoiler).slice(0, 10)
 
-  return h('div', { class: 'd-page' },
+  const page = h('div', { class: 'd-page' },
     h('div', { class: 'd-hero' },
       h('div', { class: 'bgimg', style: { backgroundImage: `url("${bannerOf(media)}")` } }),
       h('button', { class: 'ibtn back', onclick: () => history.back(), 'aria-label': 'Back' }, icon('back')),
       h('div', { class: 'd-top' },
-        h('div', { class: 'd-cover' }, h('img', { src: coverOf(media), alt: '' })),
+        h('div', { class: 'd-cover' }, h('img', { src: coverOf(media), alt: '', onerror: (e) => healCover(e.target, { key: `${mode}:${media.id}`, mode, title: titleOf(media), cover: coverOf(media) }) })),
         h('div', { class: 'd-info' }, h('h1', null, titleOf(media)), byline ? h('div', { class: 'alt' }, byline) : null,
           h('div', { class: 'd-chips' }, ...chips, sourceChip(session, media)), hero))),
     h('div', { class: 'd-body' },
       h('div', null, progCard,
         h('div', { class: 'card', style: { marginTop: 14 } }, h('div', { class: 'desc-head' }, h('div', { class: 'h3', style: { margin: 0 } }, 'Description'), media.averageScore ? h('span', { class: 'chip' }, icon('star', 14), (media.averageScore / 10).toFixed(1)) : null), desc, stripHtml(media.description).length > 380 ? more : null,
-          h('div', { class: 'd-chips', style: { marginTop: 16 } }, (media.genres || []).map((g) => h('span', { class: 'chip btn-like', onclick: () => go(`/search?mode=${mode}&genre=${encodeURIComponent(g)}`) }, g))),
+          h('div', { class: 'd-chips gen-chips', style: { marginTop: 16 } }, (media.genres || []).map((g) => h('span', { class: 'chip btn-like', onclick: () => go(`/search?mode=${mode}&genre=${encodeURIComponent(g)}`) }, g))),
           tags.length ? h('div', { class: 'd-chips', style: { marginTop: 10 } }, tags.map((t) => h('span', { class: 'chip', style: { opacity: 0.7 } }, `${t.name} ${t.rank}%`))) : null),
         chars.length ? [h('div', { class: 'h3' }, 'Characters'), h('div', { class: 'chars' }, chars.map((c) => h('div', { class: 'c' }, h('img', { src: c.node.image?.large || '', alt: '', loading: 'lazy' }), h('div', null, c.node.name.userPreferred))))] : null),
       h('div', { class: 'd-side' }, infoGrid(media, mode, total), altTitles(media))),
     rel.length ? carousel('Related', rel, { render: (e) => posterCard(e.node, { sub: pretty(e.relationType) }) }) : null,
     recs.length ? carousel('Recommended', recs) : null,
     h('div', { style: { height: 90 } }), fab)
+  // a source that answered after the page opened: fill in what it said
+  media.pending?.then((m) => {
+    if (m.description) desc.textContent = stripHtml(m.description)
+    const img = page.querySelector('.d-cover img'); const c = coverOf(m)
+    if (img && c && c !== img.getAttribute('src')) img.src = c
+    const g = page.querySelector('.gen-chips'); if (g && m.genres?.length) g.replaceChildren(...m.genres.map((x) => h('span', { class: 'chip btn-like', onclick: () => go(`/search?mode=${mode}&genre=${encodeURIComponent(x)}`) }, x)))
+  }).catch(() => {})
+  return page
 }
