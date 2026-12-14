@@ -47,12 +47,19 @@ jobs:
           INPUT_ZIP: ${{ inputs.zip }}
         run: |
           set -euo pipefail
+          echo "Contents of patches/:"; ls -la patches/ || true
           ZIP="${INPUT_ZIP:-}"
+          ZIP="${ZIP#/}"
           if [ -z "$ZIP" ]; then
-            ZIP=$(git log --diff-filter=AM --name-only --format= -n 50 -- 'patches/*.zip' | head -n1)
+            # most recently added or changed zip in git history
+            ZIP=$(git log --diff-filter=AM --name-only --format= -n 50 -- 'patches/*.zip' | sed -n '/\.zip$/{p;q}' || true)
+          fi
+          if [ -z "$ZIP" ]; then
+            # fall back to any zip in patches/
+            ZIP=$(ls -1t patches/*.zip 2>/dev/null | sed -n 1p || true)
           fi
           if [ -z "$ZIP" ] || [ ! -f "$ZIP" ]; then
-            echo "::error::No patch zip found in patches/"; exit 1
+            echo "::error::No patch zip found (looked for: '${ZIP}'). Leave the zip box empty, or enter a path like patches/shinyomi-installers-patch.zip"; exit 1
           fi
           echo "Applying $ZIP"
           TMP=$(mktemp -d)
