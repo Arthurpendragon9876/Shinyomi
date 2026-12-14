@@ -47,19 +47,18 @@ cd Shinyomi
 
 ### Guided Linux installer
 
-The Python setup wizard lets you choose **Host** (this computer runs the server) or **Client** (connect to an existing ShinYomi server), a native browser window, Electron or a browser tab, and whether the host server starts at login. To start it:
+The Tauri setup app lets you choose **Host** (this computer runs the server) or **Client** (connect to an existing ShinYomi server), an app window, Electron or a browser tab, and whether the host server starts at login. It verifies downloads before installing and does not need Python.
 
 ```bash
-python3 installer/shinyomi-setup.py
+cargo build --manifest-path installer/Cargo.toml --release
+./installer/target/release/shinyomi-setup
 ```
 
-The lightweight wizard opens in an available browser app window (or a normal browser tab as a fallback); it does not bundle Electron. The published `installer.zip` contains the same script and can be run with `python3 shinyomi-setup.py` after extraction. The wizard needs Python 3 with `tarfile.data_filter` support; it checks for this before running. By default it downloads the Linux x64 package matching the chosen window from the latest published GitHub release. To use a pre-downloaded native-window package instead:
+The Linux executable uses the WebKitGTK 4.1 runtime; building from source also requires its development package.
 
-```bash
-python3 installer/shinyomi-setup.py --bundle shinyomi-linux-x64-native.tar.gz
-```
+The [v0.0.1 alpha release](https://github.com/Project-DeepSync/Shinyomi/releases/tag/v0.0.1) predates the Tauri installer; its [installer.zip](https://github.com/Project-DeepSync/Shinyomi/releases/download/v0.0.1/installer.zip) contains the older Python wizard. That release also has [native-window](https://github.com/Project-DeepSync/Shinyomi/releases/download/v0.0.1/shinyomi-linux-x64-native.tar.gz), [Electron](https://github.com/Project-DeepSync/Shinyomi/releases/download/v0.0.1/shinyomi-linux-x64-electron.tar.gz), and [browser-tab](https://github.com/Project-DeepSync/Shinyomi/releases/download/v0.0.1/shinyomi-linux-x64-browser.tar.gz) packages for Linux x64. The Tauri executable will be included in the next release.
 
-Use `--no-window` to print the local setup URL without opening a browser. The Electron app package includes the ShinYomi Electron shell; the wizard downloads the Electron runtime if Electron is not already installed. On systems that restrict unprivileged user namespaces, install Electron through your package manager or choose another window type.
+The Tauri window downloads the Linux package matching the selected window from the latest published GitHub release. The Electron app package includes the ShinYomi Electron shell; the installer downloads Electron if it is not already installed. On systems that restrict unprivileged user namespaces, install Electron through your package manager or choose another window type.
 
 Everything else about the server (LAN access, passwords, using a remote server, and what is ported) is in [docs/SERVER.md](docs/SERVER.md).
 
@@ -67,7 +66,7 @@ Everything else about the server (LAN access, passwords, using a remote server, 
 
 Done:
 - **Theme packs.** A pack is a skin (shell CSS, splash, name and logo, fonts, icons) on top of the shared palettes. Shinkai and Yomi are the two built-in packs, and community packs install from a `.zip` in Settings > Plugins > UI. Packs are checked on install: no scripts, no external URLs. There is an [example pack](examples/sakura-pack).
-- **Linux setup wizard.** `installer/shinyomi-setup.py` installs a host or a client and offers browser, Electron and Chromium app-window options. The release-download path needs a matching published Linux archive.
+- **Linux setup wizard.** `installer/` builds a Tauri setup executable for host or client installs and offers browser, Electron and Chromium app-window options. The v0.0.1 alpha release includes matching Linux x64 packages for each window type.
 - **Rename.** The crates, binary, service, desktop entry and data folder are now `shinyomi`.
 
 Next:
@@ -86,10 +85,11 @@ Shinyomi/
 ├── renderer/          # the web UI (HTML, CSS, JS); built-in packs in renderer/themes/
 ├── examples/          # a sample community theme pack
 ├── extjs/             # Node.js engine for Mangayomi and LNReader sources
+├── installer/         # standalone Tauri setup app
 ├── packaging/         # desktop entry
 ├── build/             # app icon
 ├── docs/              # server reference, theme pack format
-└── .github/workflows/ # CI (tests) and Linux build
+└── .github/workflows/ # CI (tests) and Linux release packaging
 ```
 
 Run the tests with `cargo test`.
