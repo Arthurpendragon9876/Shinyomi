@@ -9,6 +9,7 @@
 //!   unless `remoteAdmin` is on.
 use crate::{auth, config, config::ServerConfig, install, launcher};
 use serde_json::{json, Value};
+use shinyomi_core::platform::opener;
 use shinyomi_core::api::{Api, ApiConfig, Dialogs};
 use shinyomi_core::serve::{self, Response as R};
 use shinyomi_core::store::{default_data_dir, Store};
@@ -25,11 +26,24 @@ fn pick(cmd: &[&str]) -> Option<String> {
     let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
     (out.status.success() && !s.is_empty()).then_some(s)
 }
+/// Native folder/file picker on Windows, through PowerShell.
+fn windows_pick(dialog: &str, result: &str) -> Option<String> {
+    let script = format!("[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.{dialog}; if($d.ShowDialog() -eq 'OK'){{$d.{result}}}");
+    pick(&["powershell", "-NoProfile", "-STA", "-Command", &script])
+}
 impl Dialogs for Desktop {
-    fn folder(&self) -> Option<String> { pick(&["zenity", "--file-selection", "--directory"]).or_else(|| pick(&["kdialog", "--getexistingdirectory"])) }
-    fn file(&self, _kind: &str) -> Option<String> { pick(&["zenity", "--file-selection"]).or_else(|| pick(&["kdialog", "--getopenfilename"])) }
-    fn open_data_dir(&self) { let _ = std::process::Command::new("xdg-open").arg(default_data_dir()).spawn(); }
-    fn open_external(&self, url: &str) { if url.starts_with("http://") || url.starts_with("https://") { let _ = std::process::Command::new("xdg-open").arg(url).spawn(); } }
+    fn folder(&self) -> Option<String> {
+        if cfg!(windows) { return windows_pick("FolderBrowserDialog", "SelectedPath"); }
+        if cfg!(target_os = "macos") { return pick(&["osascript", "-e", "POSIX path of (choose folder)"]); }
+        pick(&["zenity", "--file-selection", "--directory"]).or_else(|| pick(&["kdialog", "--getexistingdirectory"]))
+    }
+    fn file(&self, _kind: &str) -> Option<String> {
+        if cfg!(windows) { return windows_pick("OpenFileDialog", "FileName"); }
+        if cfg!(target_os = "macos") { return pick(&["osascript", "-e", "POSIX path of (choose file)"]); }
+        pick(&["zenity", "--file-selection"]).or_else(|| pick(&["kdialog", "--getopenfilename"]))
+    }
+    fn open_data_dir(&self) { let _ = opener(default_data_dir()).spawn(); }
+    fn open_external(&self, url: &str) { if url.starts_with("http://") || url.starts_with("https://") { let _ = opener(url).spawn(); } }
 }
 
 pub struct Ctx {
@@ -77,7 +91,7 @@ fn hdr(req: &Request, name: &str) -> Option<String> { req.headers().iter().find(
 
 fn machine_name() -> String {
     std::fs::read_to_string("/etc/hostname").ok().map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty())
-        .or_else(|| std::env::var("HOSTNAME").ok().map(|s| s.to_lowercase())).unwrap_or_default()
+        .or_else(|| std::env::var("HOSTNAME").or_else(|_| std::env::var("COMPUTERNAME")).ok().map(|s| s.to_lowercase())).unwrap_or_default()
 }
 
 /// Host header without the port. Handles `[::1]:7802`.

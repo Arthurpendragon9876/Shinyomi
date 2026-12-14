@@ -145,13 +145,14 @@ impl Api {
         out
     }
     fn launch_mpv(&self, args: Vec<String>) -> Value {
-        use std::os::unix::process::CommandExt;
         let bin = self.store.setting_str(&["player", "mpvPath"]);
         let bin = if bin.is_empty() { "mpv".to_string() } else { bin };
         let null = std::process::Stdio::null;
-        match std::process::Command::new(&bin).args(&args).stdin(null()).stdout(null()).stderr(null()).process_group(0).spawn() {
+        let mut cmd = std::process::Command::new(&bin);
+        cmd.args(&args).stdin(null()).stdout(null()).stderr(null());
+        match crate::platform::detach(&mut cmd).spawn() {
             Ok(mut child) => { std::thread::spawn(move || { let _ = child.wait(); }); json!({ "ok": true }) }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => json!({ "error": "mpv was not found. Install it (e.g. `sudo pacman -S mpv`) or set its path in Settings > Player." }),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => json!({ "error": "mpv was not found. Install it or set its path in Settings > Player." }),
             Err(e) => json!({ "error": e.to_string() }),
         }
     }

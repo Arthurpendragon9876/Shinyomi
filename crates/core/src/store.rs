@@ -102,7 +102,10 @@ fn random_hex(n: usize) -> String {
 
 /// `$XDG_CONFIG_HOME/ShinYomi`, unless an older install still keeps its data in `.../Shinkai` or `.../DeepSync`.
 pub fn default_data_dir() -> PathBuf {
+    // Windows has no HOME by default: its per-user settings live under %APPDATA%.
+    let appdata = if cfg!(windows) { std::env::var_os("APPDATA").map(PathBuf::from) } else { None };
     let base = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute())
+        .or(appdata)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"))).unwrap_or_else(|| PathBuf::from("."));
     let has = |d: &Path| d.join("settings.json").exists();
     // newest name first: ShinYomi, then the Shinkai build's folder, then the original DeepSync one. An existing folder is used where it is (never moved).

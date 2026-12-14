@@ -75,11 +75,14 @@ pub fn validate(c: &ServerConfig) -> Result<(), String> {
 
 pub fn save(dir: &Path, c: &ServerConfig) -> std::io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
     std::fs::create_dir_all(dir)?;
     let tmp = dir.join("server.json.tmp");
-    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create(true).truncate(true);
+    #[cfg(unix)] { use std::os::unix::fs::OpenOptionsExt; o.mode(0o600); }
+    let mut f = o.open(&tmp)?;
     f.write_all(serde_json::to_string_pretty(c).unwrap_or_default().as_bytes())?;
     f.sync_all()?;
+    drop(f); // Windows cannot rename a file that is still open
     std::fs::rename(tmp, path(dir))
 }

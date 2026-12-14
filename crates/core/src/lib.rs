@@ -1,1 +1,1 @@
-pub mod themes; pub mod anilist; pub mod android_backup; pub mod api; pub mod demo; pub mod epub; pub mod ext; pub mod mangadex; pub mod metadata; pub mod scanner; pub mod serve; pub mod store; pub mod sync; pub mod sysvolume; pub mod util; pub mod zipx;
+pub mod themes; pub mod anilist; pub mod android_backup; pub mod api; pub mod demo; pub mod epub; pub mod ext; pub mod mangadex; pub mod metadata; pub mod platform; pub mod scanner; pub mod serve; pub mod store; pub mod sync; pub mod sysvolume; pub mod util; pub mod zipx;

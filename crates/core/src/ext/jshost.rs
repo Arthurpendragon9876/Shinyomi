@@ -79,7 +79,8 @@ impl JsHost {
         let node = self.node()?;
         let mut cmd = Command::new(node);
         cmd.arg("node-host.js").current_dir(&dir).env_clear().stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
-        for k in ["PATH", "HOME", "LANG", "TZ", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS"] { if let Ok(v) = std::env::var(k) { cmd.env(k, v); } }
+        for k in ["PATH", "HOME", "LANG", "TZ", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS",
+            "SystemRoot", "SystemDrive", "windir", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PATHEXT", "ComSpec"] { if let Ok(v) = std::env::var(k) { cmd.env(k, v); } }
         let mut child = cmd.spawn().map_err(|e| ApiError::new(format!("Could not start Node.js: {e}")))?;
         let (stdin, stdout) = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
         let pending: Pending = Default::default();

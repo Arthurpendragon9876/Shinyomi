@@ -35,14 +35,36 @@ fn remove_legacy(log: &mut Vec<String>) {
 }
 
 pub fn which(cmd: &str) -> Option<PathBuf> {
-    if cmd.contains('/') { return Path::new(cmd).is_file().then(|| cmd.into()); }
-    std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join(cmd)).find(|f| f.is_file()))
+    if cmd.contains('/') || (cfg!(windows) && cmd.contains('\\')) { return Path::new(cmd).is_file().then(|| cmd.into()); }
+    let names = if cfg!(windows) && !cmd.to_ascii_lowercase().ends_with(".exe") { vec![format!("{cmd}.exe")] } else { vec![cmd.to_string()] };
+    std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).flat_map(|d| names.iter().map(move |n| d.join(n)).collect::<Vec<_>>()).find(|f| f.is_file()))
+}
+
+/// Windows and macOS do not put browsers on PATH, so look where their installers put them.
+fn installed_browsers() -> Vec<String> {
+    let mut paths: Vec<PathBuf> = vec![];
+    if cfg!(windows) {
+        for var in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
+            let Some(root) = std::env::var_os(var).map(PathBuf::from) else { continue };
+            for rel in ["BraveSoftware/Brave-Browser/Application/brave.exe", "Google/Chrome/Application/chrome.exe", "Chromium/Application/chrome.exe",
+                "Vivaldi/Application/vivaldi.exe", "Microsoft/Edge/Application/msedge.exe"] {
+                paths.push(rel.split('/').fold(root.clone(), |p, part| p.join(part)));
+            }
+        }
+    } else if cfg!(target_os = "macos") {
+        for app in ["Brave Browser", "Google Chrome", "Chromium", "Vivaldi", "Microsoft Edge"] {
+            paths.push(format!("/Applications/{app}.app/Contents/MacOS/{app}").into());
+        }
+    }
+    paths.into_iter().filter(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned()).collect()
 }
 
 pub fn browsers() -> Vec<String> {
-    ["brave", "brave-browser", "brave-origin", "brave-beta", "brave-browser-beta", "brave-origin-beta", "brave-nightly", "brave-browser-nightly", "brave-origin-nightly",
+    let mut found: Vec<String> = ["brave", "brave-browser", "brave-origin", "brave-beta", "brave-browser-beta", "brave-origin-beta", "brave-nightly", "brave-browser-nightly", "brave-origin-nightly",
         "chromium", "chromium-browser", "ungoogled-chromium", "google-chrome-stable", "google-chrome", "google-chrome-beta", "vivaldi", "vivaldi-stable", "microsoft-edge-stable", "microsoft-edge", "thorium-browser", "helium", "opera"]
-        .iter().filter(|b| which(b).is_some()).map(|b| b.to_string()).collect()
+        .iter().filter(|b| which(b).is_some()).map(|b| b.to_string()).collect();
+    found.extend(installed_browsers());
+    found
 }
 
 pub fn lan_addrs() -> Vec<String> {

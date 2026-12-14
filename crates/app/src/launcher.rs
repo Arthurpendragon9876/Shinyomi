@@ -3,9 +3,9 @@
 //! The "browser" window type opens a normal tab in the default browser instead.
 //! The server can be this machine's or one of the remote servers saved in server.json.
 use crate::{config, install};
+use shinyomi_core::platform::{detach, opener};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -14,15 +14,28 @@ pub fn arg(args: &[String], name: &str) -> Option<String> { args.iter().position
 
 pub fn exe() -> PathBuf { std::env::current_exe().unwrap_or_else(|_| "shinyomi".into()) }
 
+/// Unix: becomes the given program. Windows has no exec, so it starts the program and exits. Only returns on failure.
+fn exec(cmd: &mut Command) -> std::io::Error {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.exec()
+    }
+    #[cfg(not(unix))]
+    {
+        match cmd.spawn() { Ok(_) => std::process::exit(0), Err(e) => e }
+    }
+}
+
 /// Replaces this process with a fresh copy of itself (used by "Restart server"). The listening socket is closed on exec.
 pub fn reexec(args: &[String]) -> ! {
-    let e = Command::new(exe()).args(args).exec();
+    let e = exec(Command::new(exe()).args(args));
     eprintln!("shinyomi: restart failed: {e}");
     std::process::exit(1)
 }
 
 pub fn spawn_open(name: &str) {
-    let _ = Command::new(exe()).args(["open", "--server", name]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0).spawn();
+    let _ = detach(Command::new(exe()).args(["open", "--server", name]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())).spawn();
 }
 
 pub fn healthy(port: u16) -> bool {
@@ -36,6 +49,9 @@ pub fn healthy(port: u16) -> bool {
 }
 
 fn state_dir() -> PathBuf {
+    if cfg!(windows) {
+        return std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("ShinYomi");
+    }
     std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).filter(|p| p.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state"))).unwrap_or_else(|| "/tmp".into()).join("shinyomi")
 }
@@ -49,7 +65,7 @@ fn ensure_local(dir: &Path, port: u16) -> Result<(), String> {
         let _ = std::fs::create_dir_all(dir);
         let log = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("server.log")).map_err(|e| e.to_string())?;
         let err = log.try_clone().map_err(|e| e.to_string())?;
-        Command::new(exe()).arg("serve").arg("--data").arg(dir).stdin(Stdio::null()).stdout(log).stderr(err).process_group(0).spawn().map_err(|e| format!("cannot start the server: {e}"))?;
+        detach(Command::new(exe()).arg("serve").arg("--data").arg(dir).stdin(Stdio::null()).stdout(log).stderr(err)).spawn().map_err(|e| format!("cannot start the server: {e}"))?;
     }
     let t = Instant::now();
     while t.elapsed() < Duration::from_secs(20) {
@@ -67,7 +83,7 @@ pub fn app_id(key: &str) -> String { if key == "local" { "shinyomi".into() } els
 fn wayland() -> bool { std::env::var_os("WAYLAND_DISPLAY").is_some() }
 
 fn run_tab(url: &str) -> ! {
-    let e = Command::new("xdg-open").arg(url).exec();
+    let e = exec(&mut opener(url));
     eprintln!("shinyomi: {e}\nOpen {url} yourself."); std::process::exit(1)
 }
 
@@ -83,7 +99,7 @@ fn run_electron(url: &str) -> ! {
     let bin = std::env::var("SHINYOMI_ELECTRON").ok().or_else(|| install::which("electron").map(|_| "electron".into()))
         .or_else(|| local.exists().then(|| local.to_string_lossy().into_owned()));
     let Some(bin) = bin else { eprintln!("shinyomi: Electron not found. Install it (Arch: sudo pacman -S electron) or set SHINYOMI_ELECTRON."); std::process::exit(1) };
-    let e = Command::new(&bin).arg(&app).env("SHINYOMI_URL", url).exec();
+    let e = exec(Command::new(&bin).arg(&app).env("SHINYOMI_URL", url));
     eprintln!("shinyomi: cannot start {bin}: {e}");
     std::process::exit(1)
 }
@@ -102,10 +118,10 @@ fn run_app_window(cfg: &config::ServerConfig, url: &str, key: &str, tabs: bool) 
     // A private profile makes this its own browser process: without it --app= is handed to a running browser and this process exits at once.
     // On a Wayland session the window is a real Wayland client (not XWayland) whose app_id is --class, which is what shinyomi.desktop's StartupWMClass matches.
     let ozone = if wayland() { "--ozone-platform=wayland" } else { "--ozone-platform-hint=auto" };
-    let e = Command::new(&browser)
+    let e = exec(Command::new(&browser)
         .args(if tabs { vec!["--new-window".to_string(), url.to_string()] } else { vec![format!("--app={url}")] }).arg(format!("--user-data-dir={}", profile.display())).arg(format!("--class={}", app_id(key))).arg(format!("--name={}", app_id(key)))
         .args(["--no-first-run", "--no-default-browser-check", "--disable-session-crashed-bubble", "--hide-crash-restore-bubble", "--password-store=basic", "--start-maximized", ozone])
-        .args(cfg.browser_flags.split_whitespace()).exec();
+        .args(cfg.browser_flags.split_whitespace()));
     eprintln!("shinyomi: cannot start {browser}: {e}");
     std::process::exit(1)
 }
