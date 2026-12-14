@@ -411,6 +411,7 @@ select.input { appearance: none; padding-right: 30px; background-image: linear-g
 .pc-track .buf { background: rgb(var(--fg) / .34); } .pc-track .played { background: rgb(var(--accent)); }
 .pc-track .knob { position: absolute; top: 50%; left: 0; width: 16px; height: 16px; border-radius: 50%; background: rgb(var(--accent)); box-shadow: 0 0 0 5px rgb(var(--accent) / .25), 0 2px 8px rgb(0 0 0 / calc(0.53 * var(--sk))); transform: translate(-50%, -50%) scale(0); transition: transform .12s; }
 .pc-seek:hover .knob, .pc-seek.drag .knob { transform: translate(-50%, -50%) scale(1); }
+.pc-time { display: none; }
 .pc-remain { min-width: 58px; text-align: right; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px #000a; }
 .pc-tip { position: absolute; bottom: 30px; transform: translateX(-50%); z-index: 6; pointer-events: none; border-radius: 9px; overflow: hidden; background: var(--surface-2); border: 1px solid rgb(var(--fg) / .16); box-shadow: 0 10px 28px rgb(0 0 0 / calc(0.73 * var(--sk))); }
 .pc-tip video { display: block; width: 184px; height: 104px; object-fit: cover; background: #000; } .pc-tip span { display: block; text-align: center; padding: 5px 10px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -558,3 +559,33 @@ select.input { appearance: none; padding-right: 30px; background-image: linear-g
 .pk-pick-sample { font-size: 20px; }
 .pk-strip { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 4px 0; }
 .pk-strip-i { display: inline-grid; place-items: center; }
+
+/* ---- Shinkai / Yomi window look: same in every window type (browser, Electron). Window buttons live in the Electron shell only. ---- */
+/* banner runs edge to edge and under the sidebar; laid out the same whatever theme or UI pack is on */
+html:not([data-pack="shinkai"]) #app { display: block !important; position: relative !important }
+html:not([data-pack="shinkai"]) #sidebar { position: absolute !important; top: 0; bottom: 0; left: 0; width: var(--sidebar-w); margin: 0 !important; z-index: 20; background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; backdrop-filter: none !important }
+html:not([data-pack="shinkai"]) #sidebar { overflow: hidden auto; scrollbar-width: none }
+/* Yomi keeps its navigation pane, slightly see-through so the banner shows behind it */
+html:not([data-pack="shinkai"]) #main { height: 100%; border-radius: 0 !important; box-shadow: none !important; scrollbar-width: none }
+html:not([data-pack="shinkai"]) #main::-webkit-scrollbar { display: none }
+html:not([data-pack="shinkai"]) #view { padding-left: var(--sidebar-w) }
+html:not([data-pack="shinkai"]) .hero { margin: 0 0 14px calc(-1 * var(--sidebar-w)) !important; border-radius: 0 !important; border: 0 !important; box-shadow: none !important; background: transparent !important }
+html:not([data-pack="shinkai"]) .hero .copy { left: calc(var(--pad) + var(--sidebar-w)) !important }
+html:not([data-pack="shinkai"]) .hero.card .poster-l { left: calc(26px + var(--sidebar-w)) }
+html:not([data-pack="shinkai"]) .hero.card .copy { left: calc(244px + var(--sidebar-w)) !important }
+/* the artwork and its shading dissolve into the page colour, so there is no line under the banner */
+:root:not([data-pack="shinkai"]):not([data-mode=light]) .hero .bg, :root:not([data-pack="shinkai"]):not([data-mode=light]) .hero::before { -webkit-mask-image: linear-gradient(to bottom, #000 50%, rgb(0 0 0 / .55) 74%, transparent 100%) }
+:root:not([data-pack="shinkai"]):not([data-mode=light]) .hero::before { background: linear-gradient(to right, rgb(0 0 0 / .55), transparent 55%) !important }
+/* Yomi: the pane melts into the banner instead of ending on a hard line */
+html[data-pack="yomi"] #sidebar { width: calc(var(--sidebar-w) + 32px); padding-right: 32px !important; box-sizing: border-box; background: color-mix(in srgb, var(--surface) 70%, transparent) !important; backdrop-filter: blur(20px) !important; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent) }
+/* Shinkai: floating frosted sidebar; a blurred copy of the cover colours the top half and fades into the page colour */
+#look-backdrop { display: none; position: fixed; top: -60px; left: -60px; right: -60px; height: calc(65vh + 60px); z-index: -1; background: center / cover no-repeat; filter: blur(48px) brightness(.55) saturate(1.4); transition: background-image .9s ease; -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent) }
+:root[data-mode=light] #look-backdrop { filter: blur(48px) saturate(1.4) brightness(1.15); opacity: .55 }
+html[data-pack="shinkai"] body::before { content: ""; position: fixed; inset: 0; z-index: -2; background: var(--bg) }
+html[data-pack="shinkai"] #look-backdrop { display: block }
+html.look-plain #look-backdrop { display: none !important }
+html[data-pack="shinkai"] #app, html[data-pack="shinkai"] #main, html[data-pack="shinkai"] body { background: transparent !important }
+html[data-pack="shinkai"] #sidebar { background: color-mix(in srgb, var(--surface) 42%, transparent) !important; backdrop-filter: blur(28px) saturate(1.5) !important; border: 1px solid rgb(127 127 127 / .2) !important }
+html[data-pack="shinkai"] #main { scrollbar-width: none }
+html[data-pack="shinkai"] .d-hero .bgimg, html[data-pack="shinkai"] .d-hero::before { -webkit-mask-image: linear-gradient(to bottom, #000 50%, transparent) }
+html[data-pack="shinkai"] .d-hero::before { background: linear-gradient(to top, transparent, rgb(0 0 0 / .55) 45%, rgb(0 0 0 / .3)) !important }

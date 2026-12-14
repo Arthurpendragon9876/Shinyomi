@@ -48,7 +48,8 @@ pub fn run_sync(store: &Store, backend: &dyn Backend) -> Res<Value> {
     let joining = !joined;
     let (mut remotes, mut android, mut seen, mut skipped) = (vec![], vec![], vec![], vec![]);
     for f in &others {
-        if !joining { if let Some(c) = &f.checksum { if cursors[&f.name].as_str() == Some(c.as_str()) { continue; } } } // unchanged since the last merge
+        let stale = bridge_on && store.lock().meta["bridge"]["rev"] != json!(bridge::REV);
+        if !joining && !stale { if let Some(c) = &f.checksum { if cursors[&f.name].as_str() == Some(c.as_str()) { continue; } } } // unchanged since the last merge
         let parsed = s.download_bytes(f).and_then(|b| text_of(&b)).and_then(|t| {
             let j: Value = serde_json::from_str(&t).map_err(|e| ApiError::new(e.to_string()))?;
             if j["app"].as_str() == Some(super::replica::APP) { return parse_replica(&t).map(|r| (r, false)); }

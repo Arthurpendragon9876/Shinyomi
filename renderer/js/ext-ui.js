@@ -10,10 +10,20 @@ export const installedSources = async (type) => (await api('ext:installed')).fil
 const when = (ts) => (ts > 0 ? new Date(ts).toLocaleDateString() : '')
 export const emptyBox = (head, text, ...extra) => h('div', { class: 'empty' }, h('h3', null, head), h('p', null, text), ...extra)
 
+// "Refresh" on a page of covers: forget which covers were given up on and ask the browser for every image again
+let bust = 0
+const fresh = (u) => (bust && typeof u === 'string' && u.startsWith('/proxy?') ? `${u}&_r=${bust}` : u)
+export function resetCovers() {
+  healed.clear()
+  for (const k of Object.keys(misses)) delete misses[k]
+  try { localStorage.removeItem(MISS) } catch {}
+  bust = Date.now()
+}
+
 export function itemCard(it, onclick) {
   // The title sits on the cover's bottom scrim (like posterCard); outside .cover the absolutely positioned caption would anchor to the page.
   return h('div', { class: 'poster', onclick },
-    h('div', { class: 'cover' }, it.cover && h('img', { src: it.cover, alt: '', loading: 'lazy', draggable: false }), h('div', { class: 'name' }, it.title || 'Untitled')))
+    h('div', { class: 'cover' }, it.cover && h('img', { src: fresh(it.cover), alt: '', loading: 'lazy', draggable: false, onerror: (e) => healCover(e.target, it) }), h('div', { class: 'name' }, it.title || 'Untitled')))
 }
 
 // ---- tracking, the same rules as the local library: only ever moves forward, completes at the last chapter ----------------------------
@@ -74,6 +84,43 @@ export async function titleSheet(source, item) {
 export const linkKey = (sourceId, mediaId) => `src:ext:${sourceId}:${mediaId}`
 export const autoKey = (mediaId) => `src:ext:auto:${mediaId}`
 export const getLinks = async () => (await api('library:get').catch(() => ({ links: {} }))).links || {}
+// A saved cover that no longer loads is fetched again from a linked source (once per title per session).
+const healed = new Map()
+const loads = (src, ms = 6000) => new Promise((res) => { const im = new Image(), t = setTimeout(() => res(false), ms); im.onload = () => (clearTimeout(t), res(true)); im.onerror = () => (clearTimeout(t), res(false)); im.src = src })
+const plain = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+// titles with no working cover anywhere are not searched again for a day
+const MISS = 'shinyomi.coverMiss', DAY = 864e5
+const misses = (() => { try { return JSON.parse(localStorage.getItem(MISS) || '{}') } catch { return {} } })()
+const rememberMiss = (key) => { misses[key] = Date.now(); try { localStorage.setItem(MISS, JSON.stringify(misses)) } catch {} }
+const withTimeout = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))])
+// Linked sources first; then, like Android's recovery, search all installed sources for the same title at once and take the first cover that loads.
+async function findCover(it, dead) {
+  if (Date.now() - (misses[it.key] || 0) < DAY) return null
+  const linked = (await api('cover:recover', { key: it.key }).catch(() => null))?.cover
+  if (linked && linked !== dead && await loads(linked)) { api('cover:recover', { key: it.key, cover: linked }).catch(() => {}); return linked }
+  const srcs = await installedSources(it.mode).catch(() => [])
+  const tries = srcs.slice(0, 8).map(async (src) => {
+    const r = await withTimeout(api('ext:browse', { sourceId: src.id, kind: 'search', query: it.title }).catch(() => null), 8000)
+    const hit = r?.list?.find((m) => m.cover && plain(m.title) === plain(it.title))
+    if (hit && hit.cover !== dead && await loads(hit.cover)) return hit.cover
+    throw 0
+  })
+  const cover = await Promise.any(tries).catch(() => null)
+  if (cover) api('cover:recover', { key: it.key, cover }).catch(() => {})
+  else rememberMiss(it.key)
+  return cover
+}
+// a few titles at a time, so a page of dead covers is repaired in parallel without flooding the sources
+const LIMIT = 4
+let active = 0; const waiting = []
+const slot = () => new Promise((go) => { const t = () => { active++; go() }; active < LIMIT ? t() : waiting.push(t) })
+const free = () => { active--; waiting.shift()?.() }
+export async function healCover(img, it) {
+  if (!it.key || !it.title) return
+  if (!healed.has(it.key)) healed.set(it.key, (async () => { await slot(); try { return await findCover(it, img.getAttribute('src')) } catch { return null } finally { free() } })())
+  const cover = await healed.get(it.key)
+  if (cover) img.src = it.cover = cover
+}
 export const setLink = (key, value) => api('library:link', { localKey: key, mediaId: value })
 
 /**

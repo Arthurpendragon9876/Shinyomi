@@ -17,9 +17,13 @@ const STATUS = { 1: 'RELEASING', 2: 'FINISHED', 3: 'FINISHED', 4: 'FINISHED', 5:
 const FORMAT = { manga: 'MANGA', anime: 'TV', novel: 'NOVEL' }
 
 // A media object shaped like an AniList one, built from what the source says about the title.
-export async function buildSourceMedia(id, mode) {
-  const ref = srcRefOf(id)
-  const d = await api('ext:detail', { sourceId: ref.s, media: { title: ref.t, url: ref.u, cover: ref.c || '' } }).catch(() => ({}))
+// The source can be slow, so the page opens at once from what is already known (title and cover in the id, or the last answer saved
+// here) and `media.pending` resolves with the full media when the source answers, for the page to fill in.
+const DKEY = 'shinyomi.srcDetail'
+const saved = (() => { try { return JSON.parse(localStorage.getItem(DKEY) || '{}') } catch { return {} } })()
+const keep = (id, d) => { saved[id] = d; const ks = Object.keys(saved); if (ks.length > 150) delete saved[ks[0]]; try { localStorage.setItem(DKEY, JSON.stringify(saved)) } catch {} }
+const detailMem = new Map()
+const make = (id, mode, ref, d) => {
   const title = d.title || ref.t || 'Untitled'
   const cover = d.cover || ref.c || ''
   const total = (d.chapters || []).length
@@ -31,6 +35,24 @@ export async function buildSourceMedia(id, mode) {
     studios: { nodes: [d.author || d.artist ? { name: [d.author, d.artist && d.artist !== d.author ? d.artist : ''].filter(Boolean).join(' · ') } : null].filter(Boolean) },
     characters: { edges: [] }, relations: { edges: [] }, recommendations: { nodes: [] },
   }
+}
+export async function buildSourceMedia(id, mode) {
+  const ref = srcRefOf(id)
+  const fetchIt = () => {
+    if (!detailMem.has(id)) detailMem.set(id, api('ext:detail', { sourceId: ref.s, media: { title: ref.t, url: ref.u, cover: ref.c || '' } }).then((d) => {
+      const slim = { title: d.title, cover: d.cover, status: d.status, description: d.description, genre: d.genre, author: d.author, artist: d.artist, chapters: (d.chapters || []).length ? new Array((d.chapters || []).length) : [] }
+      if (d.title || d.description) keep(id, slim)
+      return d
+    }).catch(() => ({})))
+    return detailMem.get(id)
+  }
+  if (saved[id]) { fetchIt(); return make(id, mode, ref, { ...saved[id], chapters: saved[id].chapters || [] }) }
+  const p = fetchIt()
+  const d = await Promise.race([p, new Promise((r) => setTimeout(() => r(null), 1200))])
+  if (d) return make(id, mode, ref, d)
+  const media = make(id, mode, ref, {})
+  media.pending = p.then((x) => make(id, mode, ref, x))
+  return media
 }
 
 // Click on a source title. With "Covers & info from tracker" on, the chosen metadata provider (AniList / MyAnimeList / MangaBaka) is searched by

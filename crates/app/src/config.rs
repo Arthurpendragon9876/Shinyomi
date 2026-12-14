@@ -59,7 +59,7 @@ pub fn load(dir: &Path) -> ServerConfig {
 /// Validates what the user typed. Returns a message for the first problem found.
 pub fn validate(c: &ServerConfig) -> Result<(), String> {
     if !shinyomi_core::themes::valid_id(&c.theme_pack) { return Err("Theme pack id is not valid".into()); }
-    if !matches!(c.window_mode.as_str(), "auto" | "native" | "browser") { return Err("Window type must be native or browser".into()); }
+    if !matches!(c.window_mode.as_str(), "auto" | "native" | "tabs" | "electron" | "browser") { return Err("Window type must be native, tabs, electron or browser".into()); }
     if !(c.host == "localhost" || c.host.parse::<std::net::IpAddr>().is_ok()) { return Err("Bind address must be an IP address such as 127.0.0.1 or 0.0.0.0".into()); }
     if c.port < 1024 { return Err("Port must be between 1024 and 65535".into()); }
     if !c.is_loopback_bind() && c.password_hash.is_empty() { return Err("Set a password before allowing other devices to connect".into()); }

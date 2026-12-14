@@ -1,3 +1,4 @@
+import './look.js'
 import { mountFab } from './fab.js'
 import { h, S, api, data, route, render, go, redirect, icon, closeOverlays, pack } from './core.js'
 import { buildSidebar } from './components.js'
@@ -88,3 +89,5 @@ window.addEventListener('ds:boot', async () => { await boot(); render() })
 window.addEventListener('ds:user', () => badge())
 
 boot().then(() => (location.hash ? render() : go('/'))).finally(() => { dismissSplash(); if (!S.settings.onboarded && !S.settings.demo) setTimeout(showOnboarding, 400) })
+
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {})

@@ -132,7 +132,7 @@ fn android_titles_arrive_as_anilist_or_source_titles_with_links_and_category_typ
     assert_eq!(g.links["src:ext:1234:21"], json!("/manga/solo"));
     let show_key = items.keys().find(|k| k.starts_with("anime:src-")).expect("source-only anime title").clone();
     assert_eq!(items[&show_key]["title"], "Some Show");
-    assert_eq!(items.len(), 2, "a Kotatsu-parser title with no AniList link cannot be opened here and is left out");
+    assert_eq!(items.len(), 3, "a title from an Android-only source is kept, to be relinked here");
 }
 
 #[test]
@@ -300,4 +300,60 @@ fn a_backup_imports_titles_that_are_not_tracked_with_anilist_when_their_source_e
     // and it is the same id sync would produce, so the two paths never create duplicates
     let sid = src_id("1234", "/manga/other", "Untracked manga", "https://img/c.jpg");
     assert!(items.contains_key(&format!("manga:{sid}")));
+}
+
+#[test]
+fn titles_from_android_only_sources_are_kept() {
+    let (_dir, store) = device();
+    let mut g = store.lock();
+    let cat = json!({ "uid": "n", "title": "Web novels", "sort_key": 0, "deleted_at": 0, "v": 10, "media_tag": "NOVEL" });
+    let manga = json!({ "id": 7, "title": "T", "url": "u", "cover_url": "c", "source": "SOME_OTHER" });
+    let fav = json!({ "manga_id": 7, "category": "n", "v": 10, "created_at": 10, "deleted_at": 0 });
+    shinyomi_core::sync::bridge::apply(&mut g, &[replica("p", vec![manga], vec![cat], vec![fav], vec![], vec![])], true);
+    let items = g.favourites["items"].as_object().unwrap();
+    assert_eq!(items.len(), 1);
+    assert!(items.keys().next().unwrap().starts_with("novel:src-"));
+}
+
+#[test]
+fn a_title_saved_without_categories_gets_them_back_from_android() {
+    let (_d, s) = device();
+    let solo = manga("MIHON_1234", "/manga/solo", "Solo");
+    let sid = solo["id"].as_i64().unwrap();
+    {
+        let mut g = s.lock();
+        // an older sync left this title with no category, at the same version Android has: the empty copy used to win the tie
+        g.favourites["items"]["manga:21"] = json!({ "key": "manga:21", "mode": "manga", "id": 21, "title": "Solo", "cover": "c", "cats": [], "at": 10 });
+    }
+    let r = replica("phone", vec![solo], vec![category("u1", "Reading", Some("MANGA"), 10)], vec![fav(sid, "u1", 10)], vec![scrob(sid, 21, 10)], vec![]);
+    shinyomi_core::sync::bridge::apply(&mut s.lock(), &[r], false);
+    assert_eq!(s.lock().favourites["items"]["manga:21"]["cats"], json!(["u1"]));
+}
+
+#[test]
+fn chapter_progress_of_titles_without_an_anilist_link_comes_from_android_history() {
+    let (_d, s) = device();
+    let solo = manga("MIHON_1234", "/manga/solo", "Solo");
+    let sid = solo["id"].as_i64().unwrap();
+    let mut r = replica("phone", vec![solo], vec![category("u1", "Reading", Some("MANGA"), 10)], vec![fav(sid, "u1", 10)], vec![], vec![]);
+    r["history"] = json!([{ "manga_id": sid, "chapter_id": 5, "chapters": 100, "percent": 0.25, "page": 0, "scroll": 0.0, "created_at": 50, "updated_at": 50, "deleted_at": 0, "v": 50 }]);
+    shinyomi_core::sync::bridge::apply(&mut s.lock(), &[r], false);
+    let g = s.lock();
+    let (k, p) = g.progress.iter().find(|(k, _)| k.starts_with("src:src-")).expect("a progress record for the source title");
+    assert_eq!(p["progress"], 25, "{k}");
+    assert_eq!(p["status"], "CURRENT");
+}
+
+#[test]
+fn progress_is_found_under_another_id_of_the_same_source_title() {
+    use base64::Engine;
+    let enc = |cover: &str| format!("src-{}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(json!({ "s": "ln-x", "u": "/n/1", "t": "T", "c": cover }).to_string()));
+    let (_d, s) = device();
+    let (old, new) = (enc("old"), enc("new"));
+    s.lock().set_progress(&format!("src:{old}"), &json!({ "progress": 5432, "status": "CURRENT" }));
+    use shinyomi_core::api::{Api, ApiConfig, NoDialogs};
+    let api = Api::new(s.clone(), ApiConfig { zip_url: Box::new(|_, _| String::new()), stream_url: Box::new(|_, _| String::new()), dialogs: Arc::new(NoDialogs),
+        proxy_url: Box::new(|_, _| String::new()), proxy_prefix: "/proxy".into(), extjs_dir: None });
+    let got = api.call("anilist:entry", json!({ "mediaId": new, "mode": "novel" }));
+    assert_eq!(got["value"]["data"]["progress"], 5432, "{got}");
 }

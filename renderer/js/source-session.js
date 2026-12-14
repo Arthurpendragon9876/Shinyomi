@@ -73,7 +73,10 @@ export function createSession({ media, mode }) {
     }
     return s.resolve()
   }
-  s.link = async (item, src = s.source) => { await setLink(linkKey(src.id, media.id), item.url); await setLink(autoKey(media.id), src.id); Object.assign(s, { source: src, url: item.url, auto: false }); await loadChapters() }
+  s.link = async (item, src = s.source) => { await setLink(linkKey(src.id, media.id), item.url); await setLink(autoKey(media.id), src.id); Object.assign(s, { source: src, url: item.url, auto: false }); await loadChapters()
+    // picked by hand: the new source's cover replaces the saved one everywhere
+    const cover = s.detail?.cover || item.cover
+    if (cover) await api('cover:recover', { key: `${mode}:${media.id}`, cover }).catch(() => {}) }
   s.unlink = async () => { if (s.source) await setLink(linkKey(s.source.id, media.id), null); await setLink(autoKey(media.id), null); stateOf('nomatch', { chapters: [], raw: [], detail: null }) }
   s.next = (progress) => nextIndex(s.chapters, progress)
   s.open = (index, onProgress, page) => openAt({ source: s.source, chapters: s.chapters, index, page, title: titleOf(media), media, mode, onProgress })

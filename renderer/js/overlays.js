@@ -812,6 +812,9 @@ export function createPlayer({ title, files, index = 0, onWatched, onIndex, onCl
   const tipTime = h('span'), tip = h('div', { class: 'pc-tip hidden' }, pv, tipTime)
   const seekEl = h('div', { class: 'pc-seek', role: 'slider', 'aria-label': 'Seek' }, track, tip)
   const remain = h('span', { class: 'pc-remain' }, '--:--')
+  // "elapsed / duration" timestamp, click toggles to remaining. Hidden unless the UI pack shows .pc-time
+  let tsMode = lsj('ds.p.tsmode', 'elapsed')
+  const timeEl = h('button', { class: 'pc-time', title: 'Elapsed / remaining', onclick: () => { tsMode = tsMode === 'remaining' ? 'elapsed' : 'remaining'; lsw('ds.p.tsmode', tsMode); paint() } }, '0:00 / 0:00')
   let pvHls = null, pvFor = null, pvT = 0
   const pvReset = () => { clearTimeout(pvT); pvHls?.destroy(); pvHls = null; pvFor = null; pv.classList.add('hidden'); pv.removeAttribute('src'); pv.load() }
   pv.addEventListener('loadeddata', () => pv.classList.remove('hidden'))
@@ -833,6 +836,7 @@ export function createPlayer({ title, files, index = 0, onWatched, onIndex, onCl
     let be = 0; for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= t + 0.5 && video.buffered.end(i) >= t) be = video.buffered.end(i)
     bufI.style.width = (d ? (be / d) * 100 : 0) + '%'
     remain.textContent = d ? fmt(d - t) : '--:--'
+    timeEl.textContent = d ? `${tsMode === 'remaining' ? '-' : ''}${fmt(tsMode === 'remaining' ? d - t : t)} / ${fmt(d)}` : '0:00 / 0:00'
   }
   const loop = () => { if (root.isConnected) wasConn = true; else if (wasConn) { raf = 0; return } paint(); raf = requestAnimationFrame(loop) }
   const startLoop = () => { if (!raf) raf = requestAnimationFrame(loop) }
@@ -850,7 +854,7 @@ export function createPlayer({ title, files, index = 0, onWatched, onIndex, onCl
 
   // buttons
   const playBtn = btn('playFill', 'Play / pause (K)', () => (video.paused ? video.play() : video.pause()), { cls: 'fill', size: 30 })
-  const syncPlay = () => playBtn.replaceChildren(icon(video.paused ? 'playFill' : 'pauseFill', 30))
+  const syncPlay = () => { playBtn.replaceChildren(icon(video.paused ? 'playFill' : 'pauseFill', 30)); root.classList.toggle('is-paused', video.paused) }
   const muteBtn = btn('volume', 'Mute (M)', () => (video.muted = !video.muted), { size: 24 })
   const volEl = h('input', { class: 'pc-range', type: 'range', min: 0, max: 1, step: 0.02, 'aria-label': 'Volume', oninput: (e) => { video.muted = false; video.volume = Number(e.target.value) } })
   const syncVol = () => {
@@ -886,7 +890,7 @@ export function createPlayer({ title, files, index = 0, onWatched, onIndex, onCl
     h('div', { class: 'pc-bottom' },
       h('div', { class: 'pc-seekrow' }, seekEl, remain),
       h('div', { class: 'pc-row' },
-        h('div', { class: 'pc-l' }, playBtn, btn('replay10', 'Back 10 s (J)', () => seek(-10), { badge: '10' }), btn('fwd10', 'Forward 10 s (L)', () => seek(10), { badge: '10' }), h('div', { class: 'pc-vol' }, muteBtn, volEl)),
+        h('div', { class: 'pc-l' }, playBtn, btn('replay10', 'Back 10 s (J)', () => seek(-10), { badge: '10' }), btn('fwd10', 'Forward 10 s (L)', () => seek(10), { badge: '10' }), h('div', { class: 'pc-vol' }, muteBtn, volEl), timeEl),
         h('div', { class: 'pc-mid' }, h('b', null, title), sub),
         h('div', { class: 'pc-r' }, btn('skipB', 'Previous episode (P)', () => load(cur - 1), { size: 22 }), btn('skipF', 'Next episode (N)', () => load(cur + 1), { size: 22 }), btn('text', 'Subtitles (C)', subsMenu), btn('layers', 'Audio track', audioMenu), btn('gear', 'Settings', gearMenu), fsBtn))))
   root.append(video, aud, spin, err, nosound, idle, ui, flash, lockBtn)

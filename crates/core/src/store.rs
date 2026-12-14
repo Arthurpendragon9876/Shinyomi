@@ -240,6 +240,14 @@ impl Inner {
         self.mark("links");
         self.mark("syncmeta");
     }
+    /// Replaces the saved cover of a title in Favourites and History. `at` moves by 1 ms so sync takes the new record without reordering lists.
+    pub fn set_cover(&mut self, key: &str, cover: &str) {
+        let bump = |d: &mut Value| { if d["cover"].as_str() != Some(cover) { d["cover"] = json!(cover); d["at"] = json!(d["at"].as_u64().unwrap_or(0) + 1); } };
+        if let Some(d) = self.favourites["items"].get_mut(key) { bump(d); }
+        if let Some(d) = self.history.get_mut(key) { bump(d); }
+        self.meta["coverFix"][key] = json!(cover);
+        for n in ["favourites", "history", "syncmeta"] { self.mark(n); }
+    }
     pub fn set_favourite(&mut self, item: &Value, cats: &Value) {
         let key = item.get("key").and_then(|k| k.as_str()).unwrap_or("").to_string();
         let empty = cats.as_array().map(|a| a.is_empty()).unwrap_or(true);
@@ -256,6 +264,7 @@ impl Inner {
             for (k, v) in item.as_object().into_iter().flatten() { if k != "gone" { merged.insert(k.clone(), v.clone()); } }
             if gone.is_empty() { merged.shift_remove("gone"); } else { merged.insert("gone".into(), Value::Object(gone)); }
             merged.insert("cats".into(), cats.clone());
+            if let Some(c) = self.meta["coverFix"][&key].as_str() { merged.insert("cover".into(), json!(c)); }
             merged.insert("at".into(), json!(now_ms()));
             self.favourites["items"][&key] = Value::Object(merged);
             self.tomb("fav", &key, false);
@@ -285,6 +294,7 @@ impl Inner {
         for (k, v) in e.as_object().into_iter().flatten() { merged.insert(k.clone(), v.clone()); }
         let count = prev.as_ref().and_then(|p| p.get("count")).and_then(|c| c.as_u64()).unwrap_or(0) + u64::from(changed);
         merged.insert("count".into(), json!(count));
+        if let Some(c) = self.meta["coverFix"][&key].as_str() { merged.insert("cover".into(), json!(c)); }
         merged.insert("at".into(), json!(now_ms()));
         self.history.insert(key.clone(), Value::Object(merged));
         if self.meta["tomb"]["hist"].get(&key).is_some() { self.tomb("hist", &key, false); }

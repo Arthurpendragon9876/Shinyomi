@@ -103,7 +103,7 @@ export function carousel(title, items, { more, render = (x) => posterCard(x) } =
 
 // ---- hero --------------------------------------------------------------------------------------------------------------
 // items: [{ media, label, entry? }]. Style comes from Settings > Appearance (Spotlight / Card / Panels).
-export function hero(items, { style = 'spotlight', autoRotate = true, tools } = {}) {
+export function hero(items, { style = 'spotlight', autoRotate = true, tools, onEnd } = {}) {
   let idx = 0
   const el = h('div', { class: `hero ${style === 'spotlight' ? '' : style}` })
   el.style.setProperty('--n', items.length)
@@ -130,13 +130,15 @@ export function hero(items, { style = 'spotlight', autoRotate = true, tools } = 
   const meta = h('div', { class: 'meta' })
   const copy = h('div', { class: 'copy' }, label, title, meta)
   const dots = h('div', { class: 'dots' }, items.map((_, i) => h('i', { onclick: () => show(i), 'aria-label': `Slide ${i + 1}` })))
-  el.append(bg, tools && h('div', { class: 'tools' }, tools))
+  el.append(bg)
+  if (tools) el.append(h('div', { class: 'tools' }, tools))
   let posterL
   if (style === 'card') {
     posterL = h('div', { class: 'poster-l' }, h('img', { alt: '' }))
     el.append(posterL)
   }
-  el.append(copy, items.length > 1 ? dots : null)
+  el.append(copy)
+  if (items.length > 1) el.append(dots)
 
   function show(i) {
     idx = (i + items.length) % items.length
@@ -161,7 +163,12 @@ export function hero(items, { style = 'spotlight', autoRotate = true, tools } = 
   }
   show(0)
   if (autoRotate && items.length > 1) {
-    const t = setInterval(() => document.body.contains(el) && show(idx + 1), 8000)
+    // onEnd: when the last slide has been shown the caller swaps in the next batch of slides instead of looping back to the first
+    const t = setInterval(() => {
+      if (!document.body.contains(el)) return clearInterval(t)
+      if (onEnd && idx === items.length - 1) { clearInterval(t); return onEnd() }
+      show(idx + 1)
+    }, 8000)
     onLeave(() => clearInterval(t))
   }
   return el

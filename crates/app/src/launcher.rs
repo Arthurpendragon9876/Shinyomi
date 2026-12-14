@@ -71,7 +71,24 @@ fn run_tab(url: &str) -> ! {
     eprintln!("shinyomi: {e}\nOpen {url} yourself."); std::process::exit(1)
 }
 
-fn run_app_window(cfg: &config::ServerConfig, url: &str, key: &str) -> ! {
+/// Folder of the Electron shell: beside the UI (a source checkout or an installed copy).
+pub fn electron_app() -> Option<PathBuf> {
+    let beside = crate::server::renderer_dir().and_then(|r| r.canonicalize().ok()).and_then(|r| r.parent().map(|p| p.join("electron")));
+    beside.into_iter().chain([install::share_dir().join("electron")]).find(|d| d.join("main.js").exists())
+}
+
+fn run_electron(url: &str) -> ! {
+    let Some(app) = electron_app() else { eprintln!("shinyomi: the electron folder was not found. Run ./run.sh install from your ShinYomi folder."); std::process::exit(1) };
+    let local = app.join("node_modules/.bin/electron");
+    let bin = std::env::var("SHINYOMI_ELECTRON").ok().or_else(|| install::which("electron").map(|_| "electron".into()))
+        .or_else(|| local.exists().then(|| local.to_string_lossy().into_owned()));
+    let Some(bin) = bin else { eprintln!("shinyomi: Electron not found. Install it (Arch: sudo pacman -S electron) or set SHINYOMI_ELECTRON."); std::process::exit(1) };
+    let e = Command::new(&bin).arg(&app).env("SHINYOMI_URL", url).exec();
+    eprintln!("shinyomi: cannot start {bin}: {e}");
+    std::process::exit(1)
+}
+
+fn run_app_window(cfg: &config::ServerConfig, url: &str, key: &str, tabs: bool) -> ! {
     let found = install::browsers();
     let browser = if cfg.browser != "auto" && !cfg.browser.is_empty() {
         if install::which(&cfg.browser).is_some() { Some(cfg.browser.clone()) } else { eprintln!("shinyomi: browser \"{}\" not found, picking another", cfg.browser); found.first().cloned() }
@@ -80,14 +97,14 @@ fn run_app_window(cfg: &config::ServerConfig, url: &str, key: &str) -> ! {
         eprintln!("shinyomi: no Chromium-based browser found on PATH (brave, brave-origin, chromium, google-chrome, vivaldi, edge ...). If yours has another command name, set it: shinyomi config set browser <command>. Opening your default browser instead.");
         run_tab(url)
     };
-    let profile = state_dir().join("browser").join(key);
+    let profile = state_dir().join("browser").join(if tabs { format!("{key}-tabs") } else { key.to_string() });
     let _ = std::fs::create_dir_all(&profile);
     // A private profile makes this its own browser process: without it --app= is handed to a running browser and this process exits at once.
     // On a Wayland session the window is a real Wayland client (not XWayland) whose app_id is --class, which is what shinyomi.desktop's StartupWMClass matches.
     let ozone = if wayland() { "--ozone-platform=wayland" } else { "--ozone-platform-hint=auto" };
     let e = Command::new(&browser)
-        .arg(format!("--app={url}")).arg(format!("--user-data-dir={}", profile.display())).arg(format!("--class={}", app_id(key))).arg(format!("--name={}", app_id(key)))
-        .args(["--no-first-run", "--no-default-browser-check", "--disable-session-crashed-bubble", "--hide-crash-restore-bubble", "--password-store=basic", ozone])
+        .args(if tabs { vec!["--new-window".to_string(), url.to_string()] } else { vec![format!("--app={url}")] }).arg(format!("--user-data-dir={}", profile.display())).arg(format!("--class={}", app_id(key))).arg(format!("--name={}", app_id(key)))
+        .args(["--no-first-run", "--no-default-browser-check", "--disable-session-crashed-bubble", "--hide-crash-restore-bubble", "--password-store=basic", "--start-maximized", ozone])
         .args(cfg.browser_flags.split_whitespace()).exec();
     eprintln!("shinyomi: cannot start {browser}: {e}");
     std::process::exit(1)
@@ -109,10 +126,11 @@ pub fn open(dir: &Path, args: &[String]) -> ! {
         std::process::exit(2)
     };
 
-    let mode = if args.iter().any(|a| a == "--native") { "native".to_string() } else if args.iter().any(|a| a == "--browser") { "browser".to_string() }
+    let mode = if args.iter().any(|a| a == "--electron") { "electron".to_string() } else if args.iter().any(|a| a == "--tabs") { "tabs".to_string() } else if args.iter().any(|a| a == "--native") { "native".to_string() } else if args.iter().any(|a| a == "--browser") { "browser".to_string() }
         else { arg(args, "--window").unwrap_or_else(|| cfg.window_mode.clone()) };
-    if !matches!(mode.as_str(), "auto" | "native" | "browser") { eprintln!("shinyomi: window type must be native or browser"); std::process::exit(2) }
+    if !matches!(mode.as_str(), "auto" | "native" | "tabs" | "electron" | "browser") { eprintln!("shinyomi: window type must be native, tabs, electron or browser"); std::process::exit(2) }
 
     if mode == "browser" { run_tab(&url) }
-    run_app_window(&cfg, &url, &key)
+    if mode == "electron" { run_electron(&url) }
+    run_app_window(&cfg, &url, &key, mode == "tabs")
 }
