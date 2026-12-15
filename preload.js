@@ -12,7 +12,9 @@ addEventListener('DOMContentLoaded', () => {
     #titlebar, #winctl, #windrag { display: none !important }
     /* rounded window: <body> is clipped, and <html> gets an invisible background so nothing paints outside that clip */
     html { background: linear-gradient(transparent, transparent) !important }
-    ${process.platform === 'win32' ? '' : 'html:not(.shell-max) body { clip-path: inset(0 round 12px) }'}
+    html:not(.shell-max) body { clip-path: inset(0 round 12px) }
+    .shell-max #shell-drag, .shell-max .shell-grip { display: none }
+    .shell-grip { position: fixed; z-index: 2147483647; -webkit-app-region: no-drag }
     body { height: 100vh; overflow: hidden }
     #shell-drag { position: fixed; top: 0; left: 0; right: 150px; height: 24px; z-index: 2147483646; -webkit-app-region: drag }
     #shell-ctl { position: fixed; top: 0; right: 0; z-index: 2147483647; display: flex; -webkit-app-region: no-drag }
@@ -40,5 +42,21 @@ addEventListener('DOMContentLoaded', () => {
   }
   document.head.append(style)
   document.body.append(blur, drag, ctl)
+  if (!process.argv.includes('--own-frame')) return
+  // Windows: invisible strips along the edges and corners to resize by
+  const T = '5px', C = '12px'
+  for (const [edge, cursor, css] of [
+    ['n', 'ns', { top: 0, left: C, right: C, height: T }], ['s', 'ns', { bottom: 0, left: C, right: C, height: T }],
+    ['w', 'ew', { left: 0, top: C, bottom: C, width: T }], ['e', 'ew', { right: 0, top: C, bottom: C, width: T }],
+    ['nw', 'nwse', { top: 0, left: 0, width: C, height: C }], ['se', 'nwse', { bottom: 0, right: 0, width: C, height: C }],
+    ['ne', 'nesw', { top: 0, right: 0, width: T, height: T }], ['sw', 'nesw', { bottom: 0, left: 0, width: C, height: C }],
+  ]) {
+    const grip = document.createElement('div')
+    grip.className = 'shell-grip'
+    Object.assign(grip.style, css, { cursor: cursor + '-resize' })
+    grip.onpointerdown = (e) => { if (e.button !== 0) return; grip.setPointerCapture(e.pointerId); ipcRenderer.send('resize', edge) }
+    grip.onpointerup = grip.onlostpointercapture = () => ipcRenderer.send('resize', '')
+    document.body.append(grip)
+  }
 })
 ipcRenderer.on('max', (_e, on) => document.documentElement.classList.toggle('shell-max', on))

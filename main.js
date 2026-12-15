@@ -1,5 +1,5 @@
 // ShinYomi desktop window: starts the Rust server if needed and shows it in a frameless Chromium window.
-const { app, BrowserWindow, ipcMain, shell, dialog, nativeImage, systemPreferences } = require('electron')
+const { app, BrowserWindow, ipcMain, shell, dialog, nativeImage, systemPreferences, screen } = require('electron')
 const { spawn, execFile } = require('child_process')
 const path = require('path'), fs = require('fs'), os = require('os'), http = require('http')
 
@@ -83,6 +83,60 @@ ipcMain.handle('color', async (e, url) => {
   } catch { return null }
 })
 
+// Windows: smooth rounded corners need a transparent window, and Windows can't resize or maximise those itself,
+// so this does both by moving the window's bounds.
+const ownFrame = () => process.platform === 'win32' && !systemFrame()
+const windows = new WeakMap() // window -> { restore, full, drag }
+const stateOf = (win) => windows.get(win) || windows.set(win, {}).get(win)
+const isMax = (win) => (ownFrame() ? !!stateOf(win).restore : win.isMaximized()) || win.isFullScreen()
+const tellMax = (win) => win.webContents.send('max', isMax(win) || !!stateOf(win).full)
+
+function toggleMax(win) {
+  if (!ownFrame()) return win.isMaximized() ? win.unmaximize() : win.maximize()
+  const st = stateOf(win)
+  if (st.full) return
+  if (st.restore) {
+    win.setBounds(st.restore)
+    st.restore = null
+  } else {
+    st.restore = win.getBounds()
+    win.setBounds(screen.getDisplayMatching(st.restore).workArea)
+  }
+  tellMax(win)
+}
+
+// video full screen: cover the whole display, taskbar included
+function fullScreen(win, on) {
+  const st = stateOf(win)
+  if (on && !st.full) {
+    st.full = win.getBounds()
+    win.setBounds(screen.getDisplayMatching(st.full).bounds)
+  } else if (!on && st.full) {
+    win.setBounds(st.full)
+    st.full = null
+  }
+  tellMax(win)
+}
+
+function stopResize(win) {
+  clearInterval(stateOf(win).drag)
+}
+
+// follows the mouse while an edge or corner is held; `edge` is some of n, s, e, w
+function startResize(win, edge) {
+  stopResize(win)
+  const from = screen.getCursorScreenPoint(), b = win.getBounds(), [minW, minH] = win.getMinimumSize()
+  stateOf(win).drag = setInterval(() => {
+    if (win.isDestroyed()) return
+    const at = screen.getCursorScreenPoint(), dx = at.x - from.x, dy = at.y - from.y, next = { ...b }
+    if (edge.includes('e')) next.width = Math.max(minW, b.width + dx)
+    if (edge.includes('s')) next.height = Math.max(minH, b.height + dy)
+    if (edge.includes('w')) { next.width = Math.max(minW, b.width - dx); next.x = b.x + b.width - next.width }
+    if (edge.includes('n')) { next.height = Math.max(minH, b.height - dy); next.y = b.y + b.height - next.height }
+    win.setBounds(next)
+  }, 16)
+}
+
 async function open() {
   // `shinyomi open --electron` has already started the server and says where it is
   const given = process.env.SHINYOMI_URL
@@ -90,17 +144,18 @@ async function open() {
   if (!given) await ensureServer(p)
   const win = new BrowserWindow({
     width: 1280, height: 800, minWidth: 800, minHeight: 540, center: true,
-    frame: systemFrame(), show: false,
-    // Windows gets a plain opaque (square) window, which keeps Snap and edge resizing; elsewhere it is transparent for the rounded corners
-    transparent: !systemFrame() && process.platform !== 'win32', backgroundColor: process.platform === 'win32' ? '#101014' : '#00000000', autoHideMenuBar: true, icon: [path.join(__dirname, 'icon.png'), path.join(root, 'renderer', 'assets', 'icon.png')].find((p) => fs.existsSync(p)),
-    webPreferences: { additionalArguments: systemFrame() ? ['--system-frame'] : [], preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
+    frame: systemFrame(), transparent: !systemFrame(), resizable: !ownFrame(), maximizable: !ownFrame(), autoHideMenuBar: true, icon: [path.join(__dirname, 'icon.png'), path.join(root, 'renderer', 'assets', 'icon.png')].find((p) => fs.existsSync(p)),
+    webPreferences: { additionalArguments: systemFrame() ? ['--system-frame'] : ownFrame() ? ['--own-frame'] : [], preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
   })
-  const sync = () => win.webContents.send('max', win.isMaximized() || win.isFullScreen())
-  // always start maximized; the size above is what "restore" goes back to
-  win.maximize()
-  win.show()
+  const sync = () => tellMax(win)
   for (const e of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'enter-html-full-screen', 'leave-html-full-screen']) win.on(e, () => setTimeout(sync, 50))
   win.webContents.on('did-finish-load', sync)
+  if (ownFrame()) {
+    win.on('enter-html-full-screen', () => fullScreen(win, true))
+    win.on('leave-html-full-screen', () => fullScreen(win, false))
+    win.on('blur', () => stopResize(win))
+    win.on('closed', () => clearInterval(windows.get(win)?.drag))
+  }
   // links to other sites open in the normal browser
   const external = (url) => { if (/^https?:/.test(url)) shell.openExternal(url) }
   win.webContents.setWindowOpenHandler(({ url }) => { external(url); return { action: 'deny' } })
@@ -108,11 +163,18 @@ async function open() {
   await win.loadURL(origin + '/')
 }
 
+ipcMain.on('resize', (e, edge) => {
+  const win = BrowserWindow.fromWebContents(e.sender)
+  if (!win || !ownFrame()) return
+  if (/^[nsew]{1,2}$/.test(edge) && !isMax(win) && !stateOf(win).full) startResize(win, edge)
+  else stopResize(win)
+})
+
 ipcMain.on('win', (e, what) => {
   const win = BrowserWindow.fromWebContents(e.sender)
   if (!win) return
   if (what === 'min') win.minimize()
-  if (what === 'max') win.isMaximized() ? win.unmaximize() : win.maximize()
+  if (what === 'max') toggleMax(win)
   if (what === 'close') win.close()
 })
 
