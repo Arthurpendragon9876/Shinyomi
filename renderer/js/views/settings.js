@@ -190,7 +190,9 @@ const panes = {
       row('Skip button length', 'Seconds the Skip button jumps ahead (intro or recap)', sel(String(S.settings.player.skipSeconds || 85), [['30', '30 s'], ['60', '60 s'], ['85', '85 s'], ['90', '90 s'], ['120', '120 s']], (v) => saveSettings({ player: { skipSeconds: Number(v) } }))),
       h('div', { class: 'h3' }, 'Keyboard shortcuts'), shortcutsEditor(),
       row('mpv command', 'Name or full path of the mpv executable', h('input', { class: 'input', style: { width: 220 }, value: S.settings.player.mpvPath, onchange: (e) => saveSettings({ player: { mpvPath: e.target.value.trim() || 'mpv' } }) })),
-      h('p', { class: 'note' }, 'Install mpv on Arch with ', h('code', null, 'sudo pacman -S mpv'), ', on Debian/Ubuntu with ', h('code', null, 'sudo apt install mpv'), '.')]
+      window.deepsync.platform === 'win32' ? h('p', { class: 'note' }, 'Get mpv from mpv.io, then add it to PATH or enter the full path to mpv.exe above.')
+        : window.deepsync.platform === 'darwin' ? h('p', { class: 'note' }, 'Install mpv with ', h('code', null, 'brew install mpv'), '.')
+        : h('p', { class: 'note' }, 'Install mpv on Arch with ', h('code', null, 'sudo pacman -S mpv'), ', on Debian/Ubuntu with ', h('code', null, 'sudo apt install mpv'), '.')]
   },
   content() {
     return [row('Hide adult content', 'Filters adult titles from browse, search and schedule', switchEl(S.settings.hideAdult, (v) => saveSettings({ hideAdult: v }))),

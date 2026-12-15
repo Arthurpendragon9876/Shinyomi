@@ -163,7 +163,7 @@ impl Ctx {
     fn admin(&self, who: &Who) -> bool { who.local || self.cfg.read().map(|c| c.remote_admin).unwrap_or(false) }
 
     fn shim(&self, csrf: &str) -> String {
-        format!("window.deepsync = {{ platform: 'linux', mediaBase: '/media', zipBase: '/zip', win: {{ action(a) {{ if (a === 'relaunch') return location.reload(); if (a === 'fullscreen') {{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen() }} else if (a === 'close') window.close() }}, onState() {{}} }},\n  async call(ch, args) {{ const r = await fetch('/rpc', {{ method: 'POST', headers: {{ 'X-ShinYomi-Token': '{csrf}' }}, body: JSON.stringify({{ ch, args }}) }}); if (r.status === 401) {{ location.href = '/login'; return {{ ok: false, error: {{ message: 'Signed out' }} }} }} return r.json() }} }}")
+        format!("window.deepsync = {{ platform: '{platform}', mediaBase: '/media', zipBase: '/zip', win: {{ action(a) {{ if (a === 'relaunch') return location.reload(); if (a === 'fullscreen') {{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen() }} else if (a === 'close') window.close() }}, onState() {{}} }},\n  async call(ch, args) {{ const r = await fetch('/rpc', {{ method: 'POST', headers: {{ 'X-ShinYomi-Token': '{csrf}' }}, body: JSON.stringify({{ ch, args }}) }}); if (r.status === 401) {{ location.href = '/login'; return {{ ok: false, error: {{ message: 'Signed out' }} }} }} return r.json() }} }}", platform = match std::env::consts::OS { "windows" => "win32", "macos" => "darwin", other => other })
     }
 
     /// The theme pack for one request: the device's own choice (cookie), else the server's default, else the Shinkai look.

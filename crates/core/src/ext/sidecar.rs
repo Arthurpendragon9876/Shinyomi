@@ -54,7 +54,7 @@ impl Sidecar {
         args.push(format!("-Xmx{}m", self.max_heap_mb));
         args.extend(extra.iter().map(|s| s.to_string()));
         args.push("-jar".into()); args.push(self.jar.clone());
-        let spawned = Command::new(&self.java).args(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
+        let spawned = crate::platform::hide(Command::new(&self.java).args(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())).spawn();
         let mut child = match spawned {
             Ok(c) => c,
             Err(e) => { lock(&self.log_tail).push_back(if e.kind() == std::io::ErrorKind::NotFound { "Java was not found".into() } else { e.to_string() }); return; }

@@ -360,7 +360,8 @@ impl Api {
             // ---- extensions (Aniyomi / Mihon through the Java bridge, Mangayomi / LNReader through Node.js) ----
             "ext:status" => self.ext.status(),
             "ext:progress" => self.ext.runtime.progress(),
-            "ext:setup" => { self.ext.runtime.ensure(a["force"] == true)?; self.ext.status() }
+            "ext:setup" => { if a["force"] == true { self.ext.stop(); } // Windows can't replace a JAR that is in use
+                self.ext.runtime.ensure(a["force"] == true)?; self.ext.status() }
             "ext:checkUpdate" => { self.ext.runtime.check_update(a["force"] == true); self.ext.status() }
             "ext:setJava" => { st.lock().patch_settings(&json!({ "extensions": { "javaPath": s(a, "javaPath") } }), false); self.ext.stop(); self.ext.status() }
             "ext:accept" => { st.lock().patch_settings(&json!({ "extensions": { "acceptedRisk": true } }), false); json!(true) }

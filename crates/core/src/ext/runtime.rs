@@ -1,4 +1,5 @@
 //! Finds (or downloads) the two things the extension sidecar needs: a Java 17+ runtime and the bridge JAR.
+use crate::platform::{hide, installed_javas, JAVA_EXE, JAVA_HINT};
 use crate::store::Store;
 use crate::util::{now_ms, ApiError, Res};
 use serde_json::{json, Value};
@@ -24,6 +25,37 @@ pub fn parse_java_major(text: &str) -> u32 {
     if &c[1] == "1" { c.get(2).and_then(|m| m.as_str().parse().ok()).unwrap_or(0) } else { c[1].parse().unwrap_or(0) }
 }
 
+/// The Temurin 17 JRE archive for a system, if Adoptium publishes one.
+pub fn jre_file(os: &str, arch: &str) -> Option<&'static str> {
+    Some(match (os, arch) {
+        ("linux", "x86_64") => "OpenJDK17U-jre_x64_linux_hotspot_17.0.12_7.tar.gz",
+        ("linux", "aarch64") => "OpenJDK17U-jre_aarch64_linux_hotspot_17.0.12_7.tar.gz",
+        // Temurin 17 has no Windows arm64 JRE; those PCs run the x64 one through emulation.
+        ("windows", "x86_64" | "aarch64") => "OpenJDK17U-jre_x64_windows_hotspot_17.0.12_7.zip",
+        ("macos", "x86_64") => "OpenJDK17U-jre_x64_mac_hotspot_17.0.12_7.tar.gz",
+        ("macos", "aarch64") => "OpenJDK17U-jre_aarch64_mac_hotspot_17.0.12_7.tar.gz",
+        _ => return None,
+    })
+}
+
+/// Unpacks a zip into `dest`, dropping the single top folder (like `tar --strip-components=1`).
+fn unzip_stripped(archive: &Path, dest: &Path) -> Res<()> {
+    let bad = |e: zip::result::ZipError| ApiError::new(format!("Could not unpack the Java runtime: {e}"));
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(archive)?).map_err(bad)?;
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i).map_err(bad)?;
+        // enclosed_name() rejects paths that would escape the target folder
+        let Some(name) = entry.enclosed_name().map(Path::to_path_buf) else { continue };
+        let rel: PathBuf = name.components().skip(1).collect();
+        if rel.as_os_str().is_empty() { continue; }
+        let out = dest.join(rel);
+        if entry.is_dir() { std::fs::create_dir_all(&out)?; continue; }
+        if let Some(parent) = out.parent() { std::fs::create_dir_all(parent)?; }
+        std::io::copy(&mut entry, &mut std::fs::File::create(&out)?)?;
+    }
+    Ok(())
+}
+
 #[derive(Clone, Debug)]
 pub struct JavaInfo { pub path: String, pub major: u32, pub managed: bool, pub too_old: bool }
 
@@ -43,7 +75,10 @@ impl Runtime {
     }
     fn runtime_dir(&self) -> PathBuf { self.dir.join("runtime") }
     fn jre_dir(&self) -> PathBuf { self.runtime_dir().join("jre") }
-    fn managed_java(&self) -> PathBuf { self.jre_dir().join("bin").join("java") }
+    fn managed_java(&self) -> PathBuf {
+        let home = if cfg!(target_os = "macos") { self.jre_dir().join("Contents").join("Home") } else { self.jre_dir() };
+        home.join("bin").join(JAVA_EXE)
+    }
     fn bridge_file(&self) -> PathBuf { self.runtime_dir().join("anymex_desktop_runtime.jar") }
     fn meta_path(&self) -> PathBuf { self.runtime_dir().join("bridge.json") }
     fn read_meta(&self) -> Value { std::fs::read_to_string(self.meta_path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({})) }
@@ -64,7 +99,7 @@ impl Runtime {
     }
 
     fn probe(java: &str) -> Option<(String, u32)> {
-        let out = std::process::Command::new(java).arg("-version").stdin(std::process::Stdio::null()).output().ok()?;
+        let out = hide(std::process::Command::new(java).arg("-version").stdin(std::process::Stdio::null())).output().ok()?;
         let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
         let major = parse_java_major(&text);
         (major > 0).then(|| (java.to_string(), major))
@@ -77,9 +112,9 @@ impl Runtime {
         if !custom.is_empty() { c.push(custom); }
         if let Some(j) = &self.java_override { c.push(j.clone()); }
         if managed.exists() { c.push(managed.to_string_lossy().into_owned()); }
-        if let Ok(h) = std::env::var("JAVA_HOME") { c.push(Path::new(&h).join("bin").join("java").to_string_lossy().into_owned()); }
-        c.extend(["java", "/usr/lib/jvm/default/bin/java", "/usr/lib/jvm/default-runtime/bin/java"].map(String::from));
-        if let Ok(rd) = std::fs::read_dir("/usr/lib/jvm") { let mut v: Vec<_> = rd.flatten().map(|d| d.path().join("bin").join("java").to_string_lossy().into_owned()).collect(); v.sort(); c.extend(v); }
+        if let Ok(h) = std::env::var("JAVA_HOME") { c.push(Path::new(&h).join("bin").join(JAVA_EXE).to_string_lossy().into_owned()); }
+        c.push("java".into());
+        c.extend(installed_javas());
         let mut seen = std::collections::HashSet::new();
         let mut too_old: Option<JavaInfo> = None;
         for cand in c.into_iter().filter(|x| seen.insert(x.clone())) {
@@ -173,10 +208,8 @@ impl Runtime {
     }
 
     fn install_jre(&self) -> Res<()> {
-        let file = match (std::env::consts::OS, std::env::consts::ARCH) {
-            ("linux", "x86_64") => "OpenJDK17U-jre_x64_linux_hotspot_17.0.12_7.tar.gz",
-            ("linux", "aarch64") => "OpenJDK17U-jre_aarch64_linux_hotspot_17.0.12_7.tar.gz",
-            _ => return Err(ApiError::new("Automatic Java download supports Linux x64/arm64 only. Install Java 17+ (Arch: sudo pacman -S jre-openjdk) or set its path.")),
+        let Some(file) = jre_file(std::env::consts::OS, std::env::consts::ARCH) else {
+            return Err(ApiError::new(format!("No automatic Java download for this system. {JAVA_HINT}")));
         };
         let archive = self.runtime_dir().join(file);
         let want = self.agent().get(&format!("{JRE_BASE}{file}.sha256.txt")).call().ok().and_then(|r| r.into_string().ok()).and_then(|t| t.split_whitespace().next().map(|s| s.to_lowercase())).unwrap_or_default();
@@ -185,10 +218,18 @@ impl Runtime {
         self.set_state("extracting", "Unpacking Java runtime", 0.0, None);
         let _ = std::fs::remove_dir_all(self.jre_dir());
         std::fs::create_dir_all(self.jre_dir())?;
-        let out = std::process::Command::new("tar").arg("-xzf").arg(&archive).arg("-C").arg(self.jre_dir()).arg("--strip-components=1").output();
+        let unpacked = if file.ends_with(".zip") {
+            unzip_stripped(&archive, &self.jre_dir())
+        } else {
+            match std::process::Command::new("tar").arg("-xzf").arg(&archive).arg("-C").arg(self.jre_dir()).arg("--strip-components=1").output() {
+                Ok(o) if o.status.success() => Ok(()),
+                Ok(o) => Err(ApiError::new(format!("Could not unpack the Java runtime: {}", String::from_utf8_lossy(&o.stderr).trim()))),
+                Err(e) => Err(ApiError::new(format!("Could not unpack the Java runtime (is `tar` installed?): {e}"))),
+            }
+        };
         let _ = std::fs::remove_file(&archive);
-        match out { Ok(o) if o.status.success() => {} Ok(o) => return Err(ApiError::new(format!("Could not unpack the Java runtime: {}", String::from_utf8_lossy(&o.stderr).trim()))), Err(e) => return Err(ApiError::new(format!("Could not unpack the Java runtime (is `tar` installed?): {e}"))) }
-        if !self.managed_java().exists() { return Err(ApiError::new("Java runtime unpacked but bin/java is missing")); }
+        unpacked?;
+        if !self.managed_java().exists() { return Err(ApiError::new(format!("Java runtime unpacked but bin/{JAVA_EXE} is missing"))); }
         Ok(())
     }
 
@@ -225,5 +266,34 @@ impl Runtime {
                         "update": match upd { Some((_, true, Some(l))) => json!({ "latest": l }), _ => Value::Null } },
             "setup": setup, "minJava": MIN_JAVA,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn every_desktop_system_has_a_java_download() {
+        for os in ["linux", "windows", "macos"] {
+            for arch in ["x86_64", "aarch64"] { assert!(jre_file(os, arch).is_some(), "{os} {arch}"); }
+        }
+        assert!(jre_file("freebsd", "x86_64").is_none());
+    }
+
+    #[test]
+    fn zip_unpack_drops_the_top_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let archive = tmp.path().join("jre.zip");
+        let mut w = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+        let opts = zip::write::FileOptions::default();
+        w.add_directory("jdk-17-jre/", opts).unwrap();
+        w.start_file("jdk-17-jre/bin/java.exe", opts).unwrap();
+        w.write_all(b"x").unwrap();
+        w.finish().unwrap();
+        let dest = tmp.path().join("out");
+        unzip_stripped(&archive, &dest).unwrap();
+        assert_eq!(std::fs::read(dest.join("bin").join("java.exe")).unwrap(), b"x");
     }
 }

@@ -22,7 +22,7 @@ export async function extensions({ query }) {
     try { rstat = await api('ext:status') } catch (e) { return rt.replaceChildren(errorBox(e)) }
     const ok = rstat.java.found && rstat.bridge.installed
     const upd = ok && rstat.bridge.update // set only when a newer bridge than the installed one is actually published
-    const java = h('input', { class: 'input', placeholder: '/usr/lib/jvm/default/bin/java', value: S.settings.extensions?.javaPath || '', style: { maxWidth: '320px' } })
+    const java = h('input', { class: 'input', placeholder: ({ win32: 'C:\\Program Files\\Eclipse Adoptium\\jdk-17\\bin\\java.exe', darwin: '/Library/Java/JavaVirtualMachines/temurin-17.jre/Contents/Home/bin/java' })[window.deepsync.platform] || '/usr/lib/jvm/default/bin/java', value: S.settings.extensions?.javaPath || '', style: { maxWidth: '320px' } })
     const status = h('div', { class: 'note' })
     // Set up when something is missing, Update only when there is a newer bridge; otherwise no button at all.
     const run = async (btn, force) => {

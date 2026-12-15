@@ -64,13 +64,15 @@ impl JsHost {
         if !custom.is_empty() { cands.push(custom); }
         if let Ok(n) = std::env::var("DEEPSYNC_NODE") { cands.push(n); }
         cands.extend(["node", "nodejs"].map(String::from));
+        // apps started from Finder don't inherit the shell's PATH
+        if cfg!(target_os = "macos") { cands.extend(["/opt/homebrew/bin/node", "/usr/local/bin/node"].map(String::from)); }
         for c in cands {
-            if let Ok(o) = Command::new(&c).arg("--version").output() {
+            if let Ok(o) = crate::platform::hide(Command::new(&c).arg("--version")).output() {
                 let v = String::from_utf8_lossy(&o.stdout).trim().trim_start_matches('v').split('.').next().and_then(|m| m.parse::<u32>().ok()).unwrap_or(0);
                 if o.status.success() && v >= 18 { return Ok(c); }
             }
         }
-        Err(ApiError::coded("NO_NODE", "Mangayomi and LNReader sources need Node.js 18 or newer (Arch: sudo pacman -S nodejs npm). Aniyomi/Mihon extensions do not."))
+        Err(ApiError::coded("NO_NODE", "Mangayomi and LNReader sources need Node.js 18 or newer (get it from https://nodejs.org or your package manager). Aniyomi/Mihon extensions do not."))
     }
 
     fn start(&self, key: &str, meta: &Value) -> Res<Arc<Worker>> {
@@ -81,7 +83,7 @@ impl JsHost {
         cmd.arg("node-host.js").current_dir(&dir).env_clear().stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         for k in ["PATH", "HOME", "LANG", "TZ", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS",
             "SystemRoot", "SystemDrive", "windir", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PATHEXT", "ComSpec"] { if let Ok(v) = std::env::var(k) { cmd.env(k, v); } }
-        let mut child = cmd.spawn().map_err(|e| ApiError::new(format!("Could not start Node.js: {e}")))?;
+        let mut child = crate::platform::hide(&mut cmd).spawn().map_err(|e| ApiError::new(format!("Could not start Node.js: {e}")))?;
         let (stdin, stdout) = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
         let pending: Pending = Default::default();
         let w = Arc::new(Worker { child: Mutex::new(child), stdin: Mutex::new(stdin), pending: pending.clone(), seq: AtomicU64::new(0), last: Mutex::new(Instant::now()) });

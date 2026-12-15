@@ -113,9 +113,10 @@ impl Ext {
         let _ = std::fs::create_dir_all(fixer.parent().unwrap());
         if std::fs::write(&fixer, CTORFIX_JAR).is_err() { return; }
         let mut cmd = std::process::Command::new(&java.path);
-        cmd.arg("-Xmx256m").arg("-cp").arg(format!("{}:{}", jar.display(), fixer.display())).arg("CtorFix").arg(target);
+        let Ok(classpath) = std::env::join_paths([&jar, &fixer]) else { return }; // ";" on Windows, ":" elsewhere
+        cmd.arg("-Xmx256m").arg("-cp").arg(classpath).arg("CtorFix").arg(target);
         if !target.is_dir() { cmd.arg(target); }
-        let _ = cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+        let _ = crate::platform::hide(&mut cmd).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
     }
 
     fn bridge(&self) -> Res<Arc<Sidecar>> {
