@@ -22,7 +22,8 @@ addEventListener('DOMContentLoaded', () => {
     #shell-ctl svg { fill: none; stroke: currentColor; stroke-width: 1 }
     /* soft blur of whatever is behind the buttons, fading out with no edge */
     #shell-blur { position: fixed; top: 0; right: 0; width: 260px; height: 84px; z-index: 2147483645; pointer-events: none; backdrop-filter: blur(16px); -webkit-mask-image: radial-gradient(farthest-side at top right, #000 45%, transparent) }
-    .hero .tools { top: 44px !important }
+    /* the home toolbar sits on the left of the hero so it stays clear of the window buttons; 28px keeps it below the drag strip */
+    .hero .tools { top: 28px !important; right: auto !important; left: 32px !important }
     .pc-top { padding-right: 150px !important }`
   const drag = document.createElement('div')
   drag.id = 'shell-drag'
