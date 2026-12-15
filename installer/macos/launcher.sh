@@ -36,8 +36,8 @@ PLIST
       rm -f "$AGENT"
     fi
   fi
-  window=$(choose "How should ShinYomi open?" "Browser tab" "App window") || exit 0
-  if [ "$window" = "App window" ]; then mode=native; else mode=browser; fi
+  window=$(osascript -e 'button returned of (display dialog "How should ShinYomi open? Electron is downloaded on first launch (about 150 MB)." with title "ShinYomi Setup" buttons {"Browser tab", "Electron", "App window"} default button "App window")') || exit 0
+  case "$window" in "App window") mode=native ;; Electron) mode=electron ;; *) mode=browser ;; esac
   "$BIN" config set windowMode "$mode" || fail
   mkdir -p "$(dirname "$MARK")" && touch "$MARK"
 fi

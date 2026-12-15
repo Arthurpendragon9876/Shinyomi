@@ -2,7 +2,7 @@
 //! bar, its own profile and app id, and a native Wayland client when a Wayland session is running. ShinYomi does not bundle or embed any engine.
 //! The "browser" window type opens a normal tab in the default browser instead.
 //! The server can be this machine's or one of the remote servers saved in server.json.
-use crate::{config, install};
+use crate::{config, electron, install};
 use shinyomi_core::platform::{detach, opener};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -93,12 +93,27 @@ pub fn electron_app() -> Option<PathBuf> {
     beside.into_iter().chain([install::share_dir().join("electron")]).find(|d| d.join("main.js").exists())
 }
 
+/// `shinyomi electron-install`: used by the Windows installer so the first launch doesn't have to wait.
+pub fn electron_install() {
+    if let Err(e) = electron::ensure(&state_dir()) {
+        eprintln!("shinyomi: {e}");
+        std::process::exit(1)
+    }
+}
+
 fn run_electron(url: &str) -> ! {
     let Some(app) = electron_app() else { eprintln!("shinyomi: the electron folder was not found. Run ./run.sh install from your ShinYomi folder."); std::process::exit(1) };
     let local = app.join("node_modules/.bin/electron");
-    let bin = std::env::var("SHINYOMI_ELECTRON").ok().or_else(|| install::which("electron").map(|_| "electron".into()))
-        .or_else(|| local.exists().then(|| local.to_string_lossy().into_owned()));
-    let Some(bin) = bin else { eprintln!("shinyomi: Electron not found. Install it (Arch: sudo pacman -S electron) or set SHINYOMI_ELECTRON."); std::process::exit(1) };
+    let bin = std::env::var("SHINYOMI_ELECTRON").ok().or_else(|| if cfg!(any(windows, target_os = "macos")) {
+        electron::ensure(&state_dir()).map(|p| p.to_string_lossy().into_owned()).map_err(|e| eprintln!("shinyomi: {e}")).ok()
+    } else {
+        install::which("electron").map(|_| "electron".into()).or_else(|| local.exists().then(|| local.to_string_lossy().into_owned()))
+    });
+    let Some(bin) = bin else {
+        // a shortcut has no console to show the error in, so still open something
+        if cfg!(any(windows, target_os = "macos")) { run_tab(url) }
+        eprintln!("shinyomi: Electron not found. Install it (Arch: sudo pacman -S electron) or set SHINYOMI_ELECTRON."); std::process::exit(1)
+    };
     let e = exec(Command::new(&bin).arg(&app).env("SHINYOMI_URL", url));
     eprintln!("shinyomi: cannot start {bin}: {e}");
     std::process::exit(1)

@@ -50,6 +50,53 @@ static WORKING: Mutex<Option<Backend>> = Mutex::new(None);
 /// Moves the system volume by `delta` points (clamped 0-100). Raising it also unmutes.
 pub fn change(delta: f64) -> Value {
     let d = delta.round().clamp(-50.0, 50.0) as i64;
+    #[cfg(windows)]
+    return match core_audio(d) {
+        Ok(percent) => json!({ "percent": percent, "backend": "windows" }),
+        Err(e) => json!({ "error": format!("Could not change the Windows volume: {}", e.message()) }),
+    };
+    #[cfg(target_os = "macos")]
+    return match mac_volume(d) {
+        Some(percent) => json!({ "percent": percent, "backend": "macos" }),
+        None => json!({ "error": "This output device does not allow changing its volume." }),
+    };
+    #[cfg(not(any(windows, target_os = "macos")))]
+    linux_volume(d)
+}
+
+/// Windows Core Audio: the master volume of the default output device.
+#[cfg(windows)]
+fn core_audio(d: i64) -> windows::core::Result<i64> {
+    use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+    use windows::Win32::Media::Audio::{eMultimedia, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED};
+    // SAFETY: plain COM calls; every interface is dropped before CoUninitialize runs.
+    unsafe {
+        let init = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let result = (|| {
+            let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let volume: IAudioEndpointVolume = devices.GetDefaultAudioEndpoint(eRender, eMultimedia)?.Activate(CLSCTX_ALL, None)?;
+            let percent = clamp(volume.GetMasterVolumeLevelScalar()? as f64 * 100.0 + d as f64);
+            volume.SetMasterVolumeLevelScalar(percent as f32 / 100.0, std::ptr::null())?;
+            if d > 0 && volume.GetMute()?.as_bool() { volume.SetMute(false, std::ptr::null())?; }
+            Ok(percent)
+        })();
+        if init.is_ok() { CoUninitialize(); }
+        result
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn mac_volume(d: i64) -> Option<i64> {
+    let now = run("osascript", &["-e", "output volume of (get volume settings)"])?;
+    let percent = clamp((now.trim().parse::<i64>().ok()? + d) as f64);
+    let unmute = if d > 0 { " without output muted" } else { "" };
+    run("osascript", &["-e", &format!("set volume output volume {percent}{unmute}")])?;
+    Some(percent)
+}
+
+#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
+fn linux_volume(d: i64) -> Value {
     let first = *WORKING.lock().unwrap_or_else(|p| p.into_inner());
     let mut order: Vec<Backend> = first.into_iter().collect();
     order.extend(ALL.iter().copied().filter(|b| Some(*b) != first));

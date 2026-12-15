@@ -49,6 +49,7 @@ begin
   Shell := CreateInputOptionPage(Server.ID, 'Choose a window', 'How should ShinYomi open?', '', True, False);
   Shell.Add('App window (uses Edge, Chrome, Brave or another Chromium browser)');
   Shell.Add('Browser tab');
+  Shell.Add('Electron window (downloads Electron, about 150 MB)');
   Shell.SelectedValueIndex := 0;
 end;
 
@@ -90,11 +91,25 @@ begin
     MsgBox('ShinYomi was installed, but a setting could not be saved: ' + Args, mbError, MB_OK);
 end;
 
+procedure DownloadElectron;
+var
+  Code: Integer;
+begin
+  WizardForm.StatusLabel.Caption := 'Downloading Electron...';
+  // shown, not hidden, so the download percentage is visible
+  if not Exec(ExpandConstant('{app}\shinyomi.exe'), 'electron-install', '', SW_SHOW, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    MsgBox('Electron could not be downloaded. ShinYomi will try again the next time you open it.', mbError, MB_OK);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep <> ssPostInstall then Exit;
   if Shell.SelectedValueIndex = 0 then Cli('config set windowMode native')
-  else Cli('config set windowMode browser');
+  else if Shell.SelectedValueIndex = 1 then Cli('config set windowMode browser')
+  else begin
+    Cli('config set windowMode electron');
+    DownloadElectron;
+  end;
   if IsHost then Cli('config set profile local')
   else begin
     Cli('remote add server "' + Trim(Server.Values[0]) + '"');

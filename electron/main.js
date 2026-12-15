@@ -90,7 +90,7 @@ async function open() {
   if (!given) await ensureServer(p)
   const win = new BrowserWindow({
     width: 1280, height: 800, minWidth: 800, minHeight: 540, center: true,
-    frame: systemFrame(), transparent: !systemFrame(), autoHideMenuBar: true, icon: [path.join(__dirname, 'icon.png'), path.join(root, 'renderer', 'assets', 'icon.png')].find((p) => fs.existsSync(p)),
+    frame: systemFrame(), transparent: !systemFrame() && process.platform !== 'win32', backgroundColor: process.platform === 'win32' ? '#101014' : '#00000000', autoHideMenuBar: true, icon: [path.join(__dirname, 'icon.png'), path.join(root, 'renderer', 'assets', 'icon.png')].find((p) => fs.existsSync(p)),
     webPreferences: { additionalArguments: systemFrame() ? ['--system-frame'] : [], preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
   })
   const sync = () => win.webContents.send('max', win.isMaximized() || win.isFullScreen())

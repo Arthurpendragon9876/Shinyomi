@@ -12,7 +12,7 @@ addEventListener('DOMContentLoaded', () => {
     #titlebar, #winctl, #windrag { display: none !important }
     /* rounded window: <body> is clipped, and <html> gets an invisible background so nothing paints outside that clip */
     html { background: linear-gradient(transparent, transparent) !important }
-    html:not(.shell-max) body { clip-path: inset(0 round 12px) }
+    ${process.platform === 'win32' ? '' : 'html:not(.shell-max) body { clip-path: inset(0 round 12px) }'}
     body { height: 100vh; overflow: hidden }
     #shell-drag { position: fixed; top: 0; left: 0; right: 150px; height: 24px; z-index: 2147483646; -webkit-app-region: drag }
     #shell-ctl { position: fixed; top: 0; right: 0; z-index: 2147483647; display: flex; -webkit-app-region: no-drag }

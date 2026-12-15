@@ -7,7 +7,8 @@ VERSION=$(grep -m1 '^version' crates/app/Cargo.toml | cut -d'"' -f2)
 APP=dist/dmg/ShinYomi.app/Contents
 mkdir -p "$APP/MacOS" "$APP/Resources/shinyomi" dist/icon.iconset
 cp target/release/shinyomi LICENSE README.md THIRD_PARTY_NOTICES.md "$APP/Resources/shinyomi/"
-cp -R renderer extjs "$APP/Resources/shinyomi/"
+cp -R renderer extjs electron "$APP/Resources/shinyomi/"
+cp build/icon.png "$APP/Resources/shinyomi/electron/"
 cp installer/macos/launcher.sh "$APP/MacOS/ShinYomi"
 chmod +x "$APP/MacOS/ShinYomi"
 for size in 16 32 128 256 512; do
