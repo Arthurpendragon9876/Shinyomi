@@ -6,58 +6,75 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Arthurpendragon9876/Shinyomi/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Arthurpendragon9876/Shinyomi?include_prereleases&style=for-the-badge&logo=github&label=latest"></a>
-  <a href="https://github.com/Arthurpendragon9876/Shinyomi/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/Arthurpendragon9876/Shinyomi?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/Project-DeepSync/Shinyomi/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Project-DeepSync/Shinyomi?include_prereleases&style=for-the-badge&logo=github&label=latest"></a>
+  <a href="https://github.com/Project-DeepSync/Shinyomi/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/Project-DeepSync/Shinyomi?style=for-the-badge&logo=github"></a>
   <a href="https://discord.gg/sCVZdPuHf3"><img alt="Join the Discord" src="https://img.shields.io/badge/discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
-  <a href="LICENSE"><img alt="GPLv3 license" src="https://img.shields.io/github/license/Arthurpendragon9876/Shinyomi?style=for-the-badge"></a>
+  <a href="LICENSE"><img alt="GPLv3 license" src="https://img.shields.io/github/license/Project-DeepSync/Shinyomi?style=for-the-badge"></a>
 </p>
 
 <p align="center">
   <img alt="Rust" src="https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white">
-  <img alt="Linux" src="https://img.shields.io/badge/Linux-working-FCC624?style=for-the-badge&logo=linux&logoColor=black">
-  <img alt="Windows" src="https://img.shields.io/badge/Windows-planned-0078D4?style=for-the-badge&logo=windows&logoColor=white">
-  <img alt="macOS" src="https://img.shields.io/badge/macOS-planned-000000?style=for-the-badge&logo=apple&logoColor=white">
+  <img alt="Linux" src="https://img.shields.io/badge/Linux-supported-FCC624?style=for-the-badge&logo=linux&logoColor=black">
+  <img alt="Windows" src="https://img.shields.io/badge/Windows-supported-0078D4?style=for-the-badge&logo=windows&logoColor=white">
+  <img alt="macOS" src="https://img.shields.io/badge/macOS-supported-000000?style=for-the-badge&logo=apple&logoColor=white">
 </p>
 
-> **Status: beta, Linux only for now.** The server, extensions, cloud sync, theme packs (with the built-in Shinkai and Yomi looks) and a guided Linux installer are available. Windows and macOS support and the community browser are still planned; see [Roadmap](#roadmap).
+> **Status: stable (0.1.0) on Linux, Windows and macOS.** The server, extensions, cloud sync, theme packs (with the built-in Shinkai and Yomi looks) and an installer for each system are available. The community browser is still planned; see [Roadmap](#roadmap).
 
 ## What is ShinYomi?
 
-ShinYomi is the desktop side of [DeepSync](https://github.com/Arthurpendragon9876/DeepSync), moved into its own repository. It started as the Rust rewrite of **Shinkai** (Linux) and is being merged with **Yomi** (Windows) so there is one codebase instead of two. The Android app, **Yugen**, stays in the DeepSync repository.
+ShinYomi is the desktop app of the DeepSync project. It is the Rust rewrite of **Shinkai** (Linux) merged with **Yomi** (Windows), so there is one codebase for Linux, Windows and macOS. It replaces the old Electron desktop apps, which are no longer developed. The Android app, **Yugen**, has its own repository: [Arthurpendragon9876/DeepSync](https://github.com/Arthurpendragon9876/DeepSync).
 
 It does not include any content. Sources come from extensions and repositories that you add yourself.
 
 - **One app, two looks, and your own.** Shinkai and Yomi ship as built-in [theme packs](docs/THEME-PACKS.md) (name, splash screen, styling, fonts, icons). Both sit on the same 13 colour palettes, light and dark. Adaptive appearance can follow the open title's banner colour. You can install community packs from a `.zip`.
-- **A server with a choice of windows.** `shinyomi serve` runs the backend. Open it in an app window of your installed Chromium-based browser, an optional Electron window, or a normal browser tab; the same UI works in any browser on your network.
+- **A server with a choice of windows.** `shinyomi serve` runs the backend. Open it in an app window of your installed Chromium-based browser, in an Electron window (title bar optional), or in a normal browser tab; the same UI works in any browser on your network.
 - **Use it from other devices.** LAN mode with a password, or point the app at someone else's server.
 - **Extensions.** Aniyomi and Mihon extensions (through the Java bridge), Mangayomi JS sources and LNReader plugins (Node.js).
 - **Tracking and sync.** AniList, MyAnimeList and MangaBaka, plus cloud sync through GitHub, Dropbox, OneDrive or WebDAV. Supported favourites, categories, history and AniList links can also sync with the Yugen Android app.
 - **Local library.** Scans anime, manga (cbz and folders) and EPUB novels, with an in-browser player and readers.
 
-## Quick start (Linux)
+## Install
 
-For a source build, you need Rust ([rustup.rs](https://rustup.rs)) and a Chromium-based browser (Brave, Chromium, Chrome, Vivaldi or Edge) for the default app window. Extensions additionally need Java 17+ (the app can download one) and Node.js 18+.
+Download from the [Releases page](https://github.com/Project-DeepSync/Shinyomi/releases). The newest release is the stable one; releases marked **Pre-release** are test builds.
 
-```bash
-git clone https://github.com/Arthurpendragon9876/Shinyomi.git
-cd Shinyomi
-./run.sh                       # build, start the server if needed, open the app window
-./run.sh install --autostart   # or: install as a desktop app with a systemd user service
-```
+| System | Download | Notes |
+| --- | --- | --- |
+| Windows 10 and 11 | `shinyomi-setup-windows-x64.exe` | Per-user installer, no administrator rights. It is unsigned, so SmartScreen may warn: choose **More info > Run anyway**. |
+| macOS 11 or newer | `shinyomi-setup-macos-arm64.dmg` (Apple silicon) or `shinyomi-setup-macos-x64.dmg` (Intel) | Open the disk image and drag ShinYomi to Applications. It is not notarized, so the first time use right-click > **Open**. |
+| Linux x86_64 | `shinyomi-setup-linux-x64.AppImage` (also inside `installer.zip`) | Setup wizard, see below. Package archives `shinyomi-linux-x64-native`, `-browser` and `-electron` (`.tar.gz`) are there for manual installs. |
 
-### Guided Linux installer
+Every download has a `.sha256` file next to it.
 
-The native GTK setup wizard lets you choose **Host** (this computer runs the server) or **Client** (connect to an existing ShinYomi server), Electron, an app window or a browser tab, and whether the host server starts at login. It defaults to Electron with ShinYomi title-bar controls and verifies downloads before installing.
+### Host or client
+
+Every installer asks the same questions:
+
+- **Host:** this computer keeps your library and runs the server. It can start at login.
+- **Client:** this computer only opens a ShinYomi server that runs somewhere else. You enter its address, and only the window is installed.
+- **Window:** an app window of your Chromium-based browser (Edge, Chrome, Brave, Vivaldi...), an Electron window, or a normal browser tab. A browser tab can be installed as a web app from the browser's own install button, which works on this computer and over HTTPS.
+- **Title bar:** for the Electron window, none (floating window buttons, the default) or the system title bar. Browsers draw their own frame.
+
+Electron is downloaded by the installer when you choose it (about 120 to 150 MB). On Linux systems that restrict unprivileged user namespaces (recent Ubuntu, for example), install Electron through your package manager or choose another window.
+
+### Linux setup wizard
+
+The wizard is a native GTK window that downloads the package for the window you picked from the latest release and checks its checksum before installing. The AppImage uses the system's Python 3 and GTK 3; if they are missing, install `python3-gi` and `gir1.2-gtk-3.0`. You can also run it from a source checkout:
 
 ```bash
 python3 installer/shinyomi-setup.py
 ```
 
-The Linux release workflow packages the wizard as a standalone x86_64 AppImage and includes it in `installer.zip`. The AppImage uses the host's Python 3 and GTK 3 runtime; install `python3-gi` and `gir1.2-gtk-3.0` if they are not already available. GTK draws the title bar and close button, including its client-side header bar on Wayland.
+### From source
 
-The [v0.0.4 alpha release](https://github.com/Project-DeepSync/Shinyomi/releases/tag/v0.0.4) includes the standalone [GTK installer AppImage](https://github.com/Project-DeepSync/Shinyomi/releases/download/v0.0.4/shinyomi-setup-linux-x64.AppImage) and its checksum. The previous [v0.0.3 alpha release](https://github.com/Project-DeepSync/Shinyomi/releases/tag/v0.0.3) contains the Tauri installer; the earlier [v0.0.1 alpha release](https://github.com/Project-DeepSync/Shinyomi/releases/tag/v0.0.1) contains the original browser-based Python wizard and Linux x64 app packages.
+You need Rust ([rustup.rs](https://rustup.rs)) and, for the default app window, a Chromium-based browser. Extensions additionally need Java 17+ (the app can download one) and Node.js 18+.
 
-The wizard downloads the Linux package matching the selected window from the latest published GitHub release. The Electron app package includes the ShinYomi Electron shell; the installer downloads Electron if it is not already installed. On systems that restrict unprivileged user namespaces, install Electron through your package manager or choose another window type.
+```bash
+git clone https://github.com/Project-DeepSync/Shinyomi.git
+cd Shinyomi
+./run.sh                       # build, start the server if needed, open the app window
+./run.sh install --autostart   # or: install as a desktop app that starts at login
+```
 
 Everything else about the server (LAN access, passwords, using a remote server, and what is ported) is in [docs/SERVER.md](docs/SERVER.md).
 
@@ -65,14 +82,14 @@ Everything else about the server (LAN access, passwords, using a remote server, 
 
 Done:
 - **Theme packs.** A pack is a skin (shell CSS, splash, name and logo, fonts, icons) on top of the shared palettes. Shinkai and Yomi are the two built-in packs, and community packs install from a `.zip` in Settings > Plugins > UI. Packs are checked on install: no scripts, no external URLs. There is an [example pack](examples/sakura-pack).
-- **Linux setup wizard.** `installer/` contains the native GTK setup wizard for host or client installs, with browser, Electron and Chromium app-window options.
-- **Rename.** The crates, binary, service, desktop entry and data folder are now `shinyomi`.
+- **Windows and macOS.** The launcher, shortcuts, autostart, system volume, Java download and Electron download all work on the three systems, with a Windows installer and macOS disk images.
+- **Installers.** A setup wizard on Linux, an Inno Setup installer on Windows and a disk image on macOS, all with the host or client choice.
+- **Rename.** The crates, binary, service, desktop entry and data folder are `shinyomi`.
 
 Next:
-1. **Windows and macOS.** The launcher, autostart, shortcuts, system volume and Java download are Linux-only today (`exec`, `xdg-open`, systemd, `.desktop` files, `wpctl`/`pactl`). Each needs a native equivalent.
-2. **Community browser.** Browse and install packs shared in a GitHub registry (`index.json`, submissions by pull request, validated by an Action). The Settings entry exists but shows "Soon".
-
-The browser app window does not provide Yomi's OS-level integrations. The optional Electron window has window controls and can use a system or frameless title bar, but Mica, the jump list, tray and taskbar progress are not implemented.
+1. **Community browser.** Browse and install packs shared in a GitHub registry (`index.json`, submissions by pull request, validated by an Action). The Settings entry exists but shows "Soon".
+2. **Signed builds.** Code-signing for Windows and notarization for macOS, so the first-run warnings go away.
+3. **Yomi's system integration.** Mica, the jump list, tray and taskbar progress came from the old Electron main process and are not implemented. The browser app window has none of them; the Electron window has window controls only.
 
 ## Repository layout
 
@@ -80,15 +97,16 @@ The browser app window does not provide Yomi's OS-level integrations. The option
 Shinyomi/
 ├── crates/
 │   ├── core/          # backend library (store, AniList, library scanner, extensions, sync) + tests
-│   └── app/           # server, launcher and installer (the `shinyomi` binary)
+│   └── app/           # server, launcher and installer commands (the `shinyomi` binary, plus `shinyomi-w` on Windows)
 ├── renderer/          # the web UI (HTML, CSS, JS); built-in packs in renderer/themes/
-├── examples/          # a sample community theme pack
+├── electron/          # the optional Electron window
 ├── extjs/             # Node.js engine for Mangayomi and LNReader sources
-├── installer/         # native GTK setup wizard and AppImage launcher
-├── packaging/         # desktop entry
+├── installer/         # Linux GTK wizard, Windows (Inno Setup) and macOS (disk image) installers
+├── examples/          # a sample community theme pack
+├── packaging/         # Linux desktop entry
 ├── build/             # app icon
 ├── docs/              # server reference, theme pack format
-└── .github/workflows/ # CI (tests) and Linux release packaging
+└── .github/workflows/ # CI tests and the release build for all three systems
 ```
 
 Run the tests with `cargo test` and `python3 -m unittest installer.test_setup`.
@@ -101,7 +119,7 @@ Run the tests with `cargo test` and `python3 -m unittest installer.test_setup`.
 
 ## Credits
 
-ShinYomi comes out of [DeepSync](https://github.com/Arthurpendragon9876/DeepSync). Extension support builds on the work of [Mangayomi](https://github.com/kodjodevf/mangayomi), [LNReader](https://github.com/LNReader/lnreader), [Mihon](https://github.com/mihonapp/mihon), [Aniyomi](https://github.com/aniyomiorg/aniyomi) and the AnymeX Java bridge. Full notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+ShinYomi comes out of the [DeepSync](https://github.com/Arthurpendragon9876/DeepSync) project. Extension support builds on the work of [Mangayomi](https://github.com/kodjodevf/mangayomi), [LNReader](https://github.com/LNReader/lnreader), [Mihon](https://github.com/mihonapp/mihon), [Aniyomi](https://github.com/aniyomiorg/aniyomi) and the AnymeX Java bridge. Full notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License
 
