@@ -21,7 +21,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Push-Location extjs; npm ci --omit=dev --no-audit --no-fund; Pop-Location
           New-Item -ItemType Directory -Force dist/shinyomi | Out-Null
-          Copy-Item target/release/shinyomi.exe, installer/windows/launch.vbs, LICENSE, README.md, THIRD_PARTY_NOTICES.md dist/shinyomi
+          Copy-Item target/release/shinyomi.exe, target/release/shinyomi-w.exe, installer/windows/icon.ico, LICENSE, README.md, THIRD_PARTY_NOTICES.md dist/shinyomi
           Copy-Item -Recurse renderer, extjs, electron dist/shinyomi
           Copy-Item build/icon.png dist/shinyomi/electron
           choco install innosetup --version=6.3.3 --allow-downgrade -y --no-progress

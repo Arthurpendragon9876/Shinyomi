@@ -9,8 +9,10 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\..
 OutputBaseFilename=shinyomi-setup-windows-x64
+UninstallDisplayIcon={app}\icon.ico
 LicenseFile=..\..\LICENSE
 WizardStyle=modern
+SetupIconFile=icon.ico
 
 [Tasks]
 Name: autostart; Description: "Start ShinYomi when I log in"; Check: IsHost
@@ -23,12 +25,12 @@ Type: files; Name: "{userstartup}\ShinYomi server.lnk"
 Source: "..\..\dist\shinyomi\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{userprograms}\ShinYomi"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\launch.vbs"""
-Name: "{userdesktop}\ShinYomi"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\launch.vbs"""; Tasks: desktop
-Name: "{userstartup}\ShinYomi server"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\launch.vbs"" serve"; Tasks: autostart
+Name: "{userprograms}\ShinYomi"; Filename: "{app}\shinyomi-w.exe"; IconFilename: "{app}\icon.ico"
+Name: "{userdesktop}\ShinYomi"; Filename: "{app}\shinyomi-w.exe"; IconFilename: "{app}\icon.ico"; Tasks: desktop
+Name: "{userstartup}\ShinYomi server"; Filename: "{app}\shinyomi-w.exe"; Parameters: "serve"; IconFilename: "{app}\icon.ico"; Tasks: autostart
 
 [Run]
-Filename: "{sys}\wscript.exe"; Parameters: """{app}\launch.vbs"""; Description: "Open ShinYomi"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\shinyomi-w.exe"; Description: "Open ShinYomi"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM shinyomi.exe"; Flags: runhidden; RunOnceId: "stop"

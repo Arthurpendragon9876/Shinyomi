@@ -83,6 +83,16 @@ ipcMain.handle('color', async (e, url) => {
   } catch { return null }
 })
 
+// a rounded rectangle as the list of rectangles setShape() takes: one strip per pixel row in the corners
+function roundedRects(w, h, r) {
+  const rects = [{ x: 0, y: r, width: w, height: h - 2 * r }]
+  for (let y = 0; y < r; y++) {
+    const inset = Math.round(r - Math.sqrt(r * r - (r - y - 0.5) ** 2))
+    rects.push({ x: inset, y, width: w - 2 * inset, height: 1 }, { x: inset, y: h - 1 - y, width: w - 2 * inset, height: 1 })
+  }
+  return rects
+}
+
 async function open() {
   // `shinyomi open --electron` has already started the server and says where it is
   const given = process.env.SHINYOMI_URL
@@ -93,7 +103,16 @@ async function open() {
     frame: systemFrame(), transparent: !systemFrame() && process.platform !== 'win32', backgroundColor: process.platform === 'win32' ? '#101014' : '#00000000', autoHideMenuBar: true, icon: [path.join(__dirname, 'icon.png'), path.join(root, 'renderer', 'assets', 'icon.png')].find((p) => fs.existsSync(p)),
     webPreferences: { additionalArguments: systemFrame() ? ['--system-frame'] : [], preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
   })
-  const sync = () => win.webContents.send('max', win.isMaximized() || win.isFullScreen())
+  // Windows: a resizable window can't be transparent, and the system doesn't round this frameless one, so cut the corners off the window itself.
+  const round = () => {
+    if (process.platform !== 'win32' || systemFrame()) return
+    if (win.isMaximized() || win.isFullScreen()) return win.setShape([]) // an empty list restores the plain rectangle
+    const [w, h] = win.getSize()
+    win.setShape(roundedRects(w, h, 12))
+  }
+  const sync = () => { round(); win.webContents.send('max', win.isMaximized() || win.isFullScreen()) }
+  win.on('resize', round)
+  round()
   for (const e of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'enter-html-full-screen', 'leave-html-full-screen']) win.on(e, () => setTimeout(sync, 50))
   win.webContents.on('did-finish-load', sync)
   // links to other sites open in the normal browser
