@@ -1,33 +1,117 @@
-name: Alpha prerelease
+name: Release build
 
-# Manual build for testing. Run it from the Actions tab (Run workflow) on any branch.
-# It builds the Linux packages plus the Windows and macOS installers and publishes them as a
-# GitHub prerelease tagged v<version>-alpha.<run number>, so the real v* release workflow is never touched.
+# Manual build and release. Run it from the Actions tab (Run workflow) on any branch.
+#   channel  alpha / beta  -> GitHub pre-release tagged v<version>-alpha.N or v<version>-beta.N
+#            release       -> normal GitHub release tagged v<version> (becomes the "Latest" release)
+#   version  e.g. 0.1.0. Empty uses the version in crates/app/Cargo.toml.
+#   number   the N of an alpha/beta. Empty counts up from the last one for that version and channel.
+# The chosen version is written into the Windows, macOS and Linux builds themselves.
+# It builds the Linux packages plus the Windows and macOS installers, so the v* tag workflow is never touched.
+run-name: ${{ inputs.channel }} build ${{ inputs.version }}
+
 on:
   workflow_dispatch:
     inputs:
+      channel:
+        description: Release channel (alpha and beta are pre-releases, release is the stable one)
+        type: choice
+        options:
+          - alpha
+          - beta
+          - release
+        default: alpha
+      version:
+        description: Version number, for example 0.1.0 (empty = version in crates/app/Cargo.toml)
+        type: string
+        required: false
+        default: ''
+      number:
+        description: Alpha/beta number, the N in v0.1.0-beta.N (empty = next free number)
+        type: string
+        required: false
+        default: ''
       notes:
-        description: What this alpha is for (shown in the release notes)
+        description: What this build is for (shown in the release notes)
         required: false
         default: ''
       publish:
-        description: Publish a GitHub prerelease (turn off to only get the build artifacts)
+        description: Publish a GitHub release (turn off to only get the build artifacts)
         type: boolean
         default: true
+      draft:
+        description: Publish as a draft you can review and publish by hand
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 concurrency:
-  group: alpha-prerelease-${{ github.ref }}
-  cancel-in-progress: true
+  group: release-build-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  desktop:
-    uses: ./.github/workflows/desktop-installers.yml
+  prepare:
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+      title: ${{ steps.ver.outputs.title }}
+      prerelease: ${{ steps.ver.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Work out the version and tag
+        id: ver
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_NUMBER: ${{ inputs.number }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          base="${INPUT_VERSION#v}"
+          if [ -z "$base" ]; then
+            base=$(grep -m1 '^version' crates/app/Cargo.toml | cut -d'"' -f2)
+            base="${base%%-*}"
+          fi
+          if ! [[ "$base" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version must look like 1.2.3 (got '$base')"; exit 1
+          fi
+          if [ "$CHANNEL" = release ]; then
+            version="$base"; prerelease=false; title="ShinYomi v$base"
+          else
+            n="$INPUT_NUMBER"
+            if [ -z "$n" ]; then
+              last=$(git tag -l "v${base}-${CHANNEL}.*" | sed 's/.*\.//' | grep -E '^[0-9]+$' | sort -n | tail -1 || true)
+              n=$(( ${last:-0} + 1 ))
+            fi
+            if ! [[ "$n" =~ ^[0-9]+$ ]]; then
+              echo "::error::The alpha/beta number must be a whole number (got '$n')"; exit 1
+            fi
+            version="${base}-${CHANNEL}.${n}"; prerelease=true; title="ShinYomi v${version} (${CHANNEL})"
+          fi
+          tag="v${version}"
+          if [ "$PUBLISH" = true ] && git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+            echo "::error::The tag ${tag} already exists. Pick another version or number, or turn off publish."; exit 1
+          fi
+          {
+            echo "version=${version}"
+            echo "tag=${tag}"
+            echo "title=${title}"
+            echo "prerelease=${prerelease}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Building ${tag} (channel: ${CHANNEL}, pre-release: ${prerelease})"
 
-  alpha:
-    needs: desktop
+  desktop:
+    needs: prepare
+    uses: ./.github/workflows/desktop-installers.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+
+  release:
+    needs: [prepare, desktop]
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -37,11 +121,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential curl libssl-dev python3-gi gir1.2-gtk-3.0 wget
-      - name: Work out the alpha version
-        id: ver
+      - name: Set the version
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          VERSION=$(grep -m1 '^version' crates/app/Cargo.toml | cut -d'"' -f2)
-          echo "tag=v${VERSION}-alpha.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          perl -0pi -e 's/^version = ".*?"/version = "$ENV{VERSION}"/m' crates/app/Cargo.toml
+          grep -m1 '^version' crates/app/Cargo.toml
       - run: cargo build --release
       - name: Test the GTK installer
         run: |
@@ -82,7 +167,7 @@ jobs:
           sha256sum installer.zip > installer.zip.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: shinyomi-linux-alpha
+          name: shinyomi-linux-${{ inputs.channel }}
           path: |
             installer.zip
             installer.zip.sha256
@@ -95,16 +180,21 @@ jobs:
         with:
           pattern: installer-*
           merge-multiple: true
-      - name: Publish prerelease
+      - name: Publish release
+        id: publish
         if: ${{ inputs.publish }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.ver.outputs.tag }}
+          tag_name: ${{ needs.prepare.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: ShinYomi ${{ steps.ver.outputs.tag }} (alpha test build)
+          name: ${{ needs.prepare.outputs.title }}
           body: |
-            Alpha test build from `${{ github.ref_name }}` @ `${{ github.sha }}`.
+            ${{ inputs.channel }} build from `${{ github.ref_name }}` @ `${{ github.sha }}`.
             ${{ inputs.notes }}
+          generate_release_notes: ${{ needs.prepare.outputs.prerelease == 'false' }}
+          draft: ${{ inputs.draft }}
+          prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
+          make_latest: ${{ needs.prepare.outputs.prerelease == 'false' }}
           files: |
             installer.zip
             installer.zip.sha256
@@ -114,5 +204,20 @@ jobs:
             shinyomi-linux-x64-*.tar.gz.sha256
             shinyomi-setup-windows-*
             shinyomi-setup-macos-*
-          prerelease: true
-          make_latest: false
+      - name: Summary
+        if: ${{ always() }}
+        env:
+          PUBLISHED: ${{ inputs.publish }}
+          RELEASE_URL: ${{ steps.publish.outputs.url }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          {
+            echo "### ${TAG}"
+            if [ "$PUBLISHED" = true ] && [ -n "$RELEASE_URL" ]; then
+              echo "Release: $RELEASE_URL"
+            elif [ "$PUBLISHED" = true ]; then
+              echo "Publishing did not finish, see the Publish release step above."
+            else
+              echo "Not published (publish was off). The installers are in this run's artifacts."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -3,6 +3,12 @@ name: Desktop installers
 # Called by the release and alpha prerelease workflows.
 on:
   workflow_call:
+    inputs:
+      version:
+        description: Version to build as, for example 0.1.0-beta.2. Empty keeps the version in crates/app/Cargo.toml.
+        type: string
+        required: false
+        default: ''
   workflow_dispatch:
 
 jobs:
@@ -12,6 +18,14 @@ jobs:
       RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@v4
+      - name: Set the version
+        if: ${{ inputs.version != '' }}
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          perl -0pi -e 's/^version = ".*?"/version = "$ENV{VERSION}"/m' crates/app/Cargo.toml
+          grep -m1 '^version' crates/app/Cargo.toml
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release
@@ -47,6 +61,14 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: '11.0'
     steps:
       - uses: actions/checkout@v4
+      - name: Set the version
+        if: ${{ inputs.version != '' }}
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          perl -0pi -e 's/^version = ".*?"/version = "$ENV{VERSION}"/m' crates/app/Cargo.toml
+          grep -m1 '^version' crates/app/Cargo.toml
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release
