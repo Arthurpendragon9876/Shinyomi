@@ -1,5 +1,5 @@
 // ShinYomi desktop window: starts the Rust server if needed and shows it in a frameless Chromium window.
-const { app, BrowserWindow, ipcMain, shell, dialog, nativeImage, systemPreferences } = require('electron')
+const { app, BrowserWindow, ipcMain, shell, dialog, nativeImage, systemPreferences, screen } = require('electron')
 const { spawn, execFile } = require('child_process')
 const path = require('path'), fs = require('fs'), os = require('os'), http = require('http')
 
@@ -83,14 +83,40 @@ ipcMain.handle('color', async (e, url) => {
   } catch { return null }
 })
 
-// a rounded rectangle as the list of rectangles setShape() takes: one strip per pixel row in the corners
-function roundedRects(w, h, r) {
-  const rects = [{ x: 0, y: r, width: w, height: h - 2 * r }]
-  for (let y = 0; y < r; y++) {
-    const inset = Math.round(r - Math.sqrt(r * r - (r - y - 0.5) ** 2))
-    rects.push({ x: inset, y, width: w - 2 * inset, height: 1 }, { x: inset, y: h - 1 - y, width: w - 2 * inset, height: 1 })
+// Remembers where the window was, so it comes back the same way: size, position and whether it was maximised.
+const stateFile = () => path.join(app.getPath('userData'), 'window-state.json')
+
+function loadState() {
+  try {
+    const s = JSON.parse(fs.readFileSync(stateFile(), 'utf8'))
+    const num = (v) => Number.isFinite(v)
+    if (!num(s.width) || !num(s.height) || s.width < 200 || s.height < 200) return null
+    return { width: Math.round(s.width), height: Math.round(s.height), x: num(s.x) ? Math.round(s.x) : undefined, y: num(s.y) ? Math.round(s.y) : undefined, maximized: s.maximized === true }
+  } catch { return null }
+}
+
+// a saved position only counts if enough of the window is still on a connected screen (a monitor may have been unplugged)
+function onScreen(s) {
+  if (s.x === undefined || s.y === undefined) return false
+  return screen.getAllDisplays().some(({ workArea: a }) => {
+    const w = Math.min(s.x + s.width, a.x + a.width) - Math.max(s.x, a.x)
+    const h = Math.min(s.y + s.height, a.y + a.height) - Math.max(s.y, a.y)
+    return w >= 120 && h >= 60
+  })
+}
+
+function keepState(win, saved) {
+  let last = saved || {}
+  const save = () => {
+    if (win.isDestroyed()) return
+    // full screen (e.g. fullscreen video) and minimised windows report odd bounds, so keep what was saved before
+    if (!win.isFullScreen() && !win.isMinimized()) last = { ...win.getNormalBounds(), maximized: win.isMaximized() }
+    try { fs.mkdirSync(path.dirname(stateFile()), { recursive: true }); fs.writeFileSync(stateFile(), JSON.stringify(last)) } catch {}
   }
-  return rects
+  let timer = null
+  const soon = () => { clearTimeout(timer); timer = setTimeout(save, 500) }
+  for (const e of ['resize', 'move', 'maximize', 'unmaximize']) win.on(e, soon)
+  win.on('close', () => { clearTimeout(timer); save() })
 }
 
 async function open() {
@@ -98,21 +124,20 @@ async function open() {
   const given = process.env.SHINYOMI_URL
   const p = port(), origin = given ? new URL(given).origin : `http://127.0.0.1:${p}`
   if (!given) await ensureServer(p)
+  const saved = loadState()
+  const place = saved ? (onScreen(saved) ? { x: saved.x, y: saved.y } : { center: true }) : { center: true }
   const win = new BrowserWindow({
-    width: 1280, height: 800, minWidth: 800, minHeight: 540, center: true,
-    frame: systemFrame(), transparent: !systemFrame() && process.platform !== 'win32', backgroundColor: process.platform === 'win32' ? '#101014' : '#00000000', autoHideMenuBar: true, icon: [path.join(__dirname, 'icon.png'), path.join(root, 'renderer', 'assets', 'icon.png')].find((p) => fs.existsSync(p)),
+    width: saved ? saved.width : 1280, height: saved ? saved.height : 800, ...place, minWidth: 800, minHeight: 540,
+    frame: systemFrame(), show: false,
+    // Windows gets a plain opaque (square) window, which keeps Snap and edge resizing; elsewhere it is transparent for the rounded corners
+    transparent: !systemFrame() && process.platform !== 'win32', backgroundColor: process.platform === 'win32' ? '#101014' : '#00000000', autoHideMenuBar: true, icon: [path.join(__dirname, 'icon.png'), path.join(root, 'renderer', 'assets', 'icon.png')].find((p) => fs.existsSync(p)),
     webPreferences: { additionalArguments: systemFrame() ? ['--system-frame'] : [], preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
   })
-  // Windows: a resizable window can't be transparent, and the system doesn't round this frameless one, so cut the corners off the window itself.
-  const round = () => {
-    if (process.platform !== 'win32' || systemFrame()) return
-    if (win.isMaximized() || win.isFullScreen()) return win.setShape([]) // an empty list restores the plain rectangle
-    const [w, h] = win.getSize()
-    win.setShape(roundedRects(w, h, 12))
-  }
-  const sync = () => { round(); win.webContents.send('max', win.isMaximized() || win.isFullScreen()) }
-  win.on('resize', round)
-  round()
+  const sync = () => win.webContents.send('max', win.isMaximized() || win.isFullScreen())
+  // the size above is what "restore" goes back to
+  if (saved?.maximized) win.maximize()
+  win.show()
+  keepState(win, saved)
   for (const e of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'enter-html-full-screen', 'leave-html-full-screen']) win.on(e, () => setTimeout(sync, 50))
   win.webContents.on('did-finish-load', sync)
   // links to other sites open in the normal browser
