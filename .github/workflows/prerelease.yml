@@ -42,6 +42,10 @@ on:
         description: Publish as a draft you can review and publish by hand
         type: boolean
         default: false
+      announce:
+        description: Post the release to Discord (needs the DISCORD_WEBHOOK_URL secret)
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -221,3 +225,11 @@ jobs:
               echo "Not published (publish was off). The installers are in this run's artifacts."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+  announce:
+    needs: [prepare, release]
+    if: ${{ inputs.publish && !inputs.draft && inputs.announce }}
+    uses: ./.github/workflows/discord-announce.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+    secrets: inherit

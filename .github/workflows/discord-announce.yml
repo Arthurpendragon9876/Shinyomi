@@ -1,0 +1,72 @@
+name: Announce on Discord
+
+# Posts a release announcement embed to a Discord channel through a webhook.
+#   - a release published in the GitHub UI -> posts by itself
+#   - called by the Release build workflow right after it publishes (releases made with the built-in token do not fire the release event)
+#   - Run workflow by hand with a tag to post, or re-post, any release
+# The embed uses the release title and notes as its text, plus a download link for every file attached.
+# Setup: add the channel's webhook URL as a repository secret called DISCORD_WEBHOOK_URL.
+on:
+  release:
+    types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      DISCORD_WEBHOOK_URL:
+        required: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to announce, for example v0.1.0
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  announce:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Post the embed to Discord
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          if [ -z "$WEBHOOK" ]; then
+            echo "::warning::The DISCORD_WEBHOOK_URL secret is not set, so nothing was posted."; exit 0
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --json name,tagName,url,body,isPrerelease,isDraft,publishedAt,assets > release.json
+          if [ "$(jq -r .isDraft release.json)" = true ]; then
+            echo "$TAG is still a draft, so nothing was posted."; exit 0
+          fi
+          jq '
+            . as $x
+            | (if ($x.name // "") == "" then $x.tagName else $x.name end) as $title
+            | (($x.body // "") | gsub("\r"; "")) as $body
+            | (if ($body | length) > 1500 then $body[0:1500] + "…" else $body end) as $desc
+            | ($x.assets | map(select(.name | test("\\.sha256$") | not)) | map("[\(.name)](\(.url))") | join("\n")) as $files
+            | {
+                username: "ShinYomi",
+                allowed_mentions: { parse: [] },
+                embeds: [{
+                  title: "🚀 \($title)",
+                  url: $x.url,
+                  description: (if $desc == "" then "A new ShinYomi build is out." else $desc end),
+                  color: (if $x.isPrerelease then 15105570 else 5793266 end),
+                  fields: [ if $files != "" then { name: "⬇️ Downloads", value: $files[0:1000], inline: false } else empty end ],
+                  footer: { text: ((if $x.isPrerelease then "Pre-release" else "Release" end) + " • Project-DeepSync") },
+                  timestamp: $x.publishedAt
+                }]
+              }' release.json > payload.json
+          code=$(curl -sS -o response.txt -w '%{http_code}' -H 'Content-Type: application/json' -d @payload.json "${WEBHOOK}?wait=true")
+          if [ "${code:0:1}" != 2 ]; then
+            echo "::error::Discord answered HTTP $code"; cat response.txt; exit 1
+          fi
+          echo "Posted $TAG to Discord."
